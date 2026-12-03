@@ -30,11 +30,11 @@ public final class Dilation implements Closeable {
     final CompletableFuture<Void> firstConnection = new CompletableFuture<>();
     final List<Race> races = new CopyOnWriteArrayList<>();
     List<HostPort> stun = List.of();
-    Duration quicDelay = Duration.ZERO;
+    Duration quicDelay = Duration.ZERO, quicRelayDelay;
     UdpSockets udpSockets = UdpSockets.SYSTEM;
-    boolean quic, quicWithPeer;
-    Generation generation;
-    Link link;
+    boolean quic, quicWithPeer, upgradeWithPeer;
+    Generation generation, upgrader;
+    Link link, last;
     int nextScid, generations;
     boolean awaitingReconnecting;
     volatile boolean stopped;
@@ -49,12 +49,16 @@ public final class Dilation implements Closeable {
     }
 
     /** Also try QUIC with hole punching, when the peer offers it too ({@code warren-quic-v1}); after {@code delay} when TCP direct is possible. */
-    public Dilation quic(List<HostPort> stunServers, Duration delay) {
+    public Dilation quic(List<HostPort> stunServers, Duration delay, Duration relayDelay) {
         quic = true;
         stun = stunServers;
         quicDelay = delay;
+        quicRelayDelay = relayDelay;
         return this;
     }
+
+    /** When both ends punch QUIC, the relay may wait a little longer: it is the last resort. */
+    Duration relayDelay() { return quicWithPeer && quicRelayDelay != null ? quicRelayDelay : relayDelay; }
 
     /** Where QUIC's UDP sockets come from (a simulated NAT in tests). */
     public Dilation udpSockets(UdpSockets sockets) {
@@ -63,7 +67,9 @@ public final class Dilation implements Closeable {
     }
 
     public Dilation start() throws WormholeException, InterruptedException {
-        quicWithPeer = quic && QuicHints.offeredBy(channel.peerVersions());
+        var peer = channel.peerVersions();
+        quicWithPeer = quic && Abilities.offered(peer, QuicHints.TYPE);
+        upgradeWithPeer = Abilities.offered(peer, Abilities.UPGRADE);
         channel.sendDilate(obj("type", "please", "side", side, "use-version", Abilities.VERSIONS.getFirst()));
         Thread.ofVirtual().name("dilation control").start(this::controlLoop);
         return this;
@@ -83,6 +89,7 @@ public final class Dilation implements Closeable {
 
     void newGeneration() throws IOException {
         if (stopped) return;
+        if (upgrader != null) { upgrader.close(); upgrader = null; }
         generations++;
         generation = new Generation(this, leader(), direct);
         races.add(generation.race);
@@ -101,11 +108,8 @@ public final class Dilation implements Closeable {
     synchronized void connected(Generation g, Link l) {
         if (g != generation || stopped) { l.close(); return; }
         generation = null;
-        link = l;
-        l.start(x -> Control.lost(this, x));
-        streams.use(l);
-        Thread.ofPlatform().daemon().name("dilation reader").start(() -> Records.readLoop(this, l));
-        if (leader()) Thread.ofVirtual().name("dilation keepalive").start(() -> Records.keepAlive(this, l));
+        if (g.upgrading) upgrader = g;
+        Control.use(this, l);
         firstConnection.complete(null);
         notices.accept("dilated: " + l.description + (leader() ? " (leader)" : " (follower)"));
     }
@@ -155,9 +159,10 @@ public final class Dilation implements Closeable {
 
     void forget(int scid) { subchannels.remove(scid); }
 
-    public synchronized String connection() { return link == null ? null : link.description; }
+    /** The connection in use, or the last one when none is up right now. */
+    public synchronized String connection() { return link != null ? link.description : last == null ? null : last.description; }
 
-    public synchronized Via via() { return link == null ? null : link.via; }
+    public synchronized Via via() { return link != null ? link.via : last == null ? null : last.via; }
 
     /** Every connection tried, generation by generation, and what became of each. */
     public String attempts() {
@@ -180,5 +185,6 @@ public final class Dilation implements Closeable {
         streams.stop();
         if (link != null) link.close();
         if (generation != null) generation.close();
+        if (upgrader != null) upgrader.close();
     }
 }

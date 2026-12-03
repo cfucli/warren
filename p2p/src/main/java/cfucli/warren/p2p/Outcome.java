@@ -1,3 +1,4 @@
 package cfucli.warren.p2p;
 
-public enum Outcome { TRYING, WON, WORKED_BUT_LOST, FAILED, ABANDONED }
+/** What became of one attempt; UPGRADED: it replaced the winner (a relay) later, as a better path. */
+public enum Outcome { TRYING, WON, UPGRADED, WORKED_BUT_LOST, FAILED, ABANDONED }

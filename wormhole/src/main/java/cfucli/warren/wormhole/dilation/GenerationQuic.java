@@ -20,7 +20,7 @@ final class GenerationQuic {
             try {
                 var r = QuicRendezvous.open(g.owner.udpSockets, g.owner.stun, QuicHints.ALPN, g.race, g::handshakeQuietly);
                 g.open.add(r);
-                if (g.finished) { r.close(); return; }
+                if (g.closed) { r.close(); return; }
                 g.owner.notices.accept("quic candidates ready (" + r.nat() + ")");
                 g.owner.sendHints(QuicHints.encode(r.candidates()));
                 List<Candidate> waiting;
@@ -45,7 +45,7 @@ final class GenerationQuic {
             } catch (InterruptedException e) {
                 return;
             }
-            if (g.finished) return;
+            if (!g.wanted(false)) return;
             QuicRendezvous r;
             synchronized (this) {
                 r = rendezvous;

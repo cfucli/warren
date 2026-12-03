@@ -44,6 +44,7 @@ public final class QuicServer implements Closeable {
                 if (!pending.remove(server)) { c.close(); return; }
                 port.retain();
                 accepted.accept(new Pipe(s.getInputStream(), s.getOutputStream(), () -> {
+                    if (QuicDial.DEBUG) System.err.println("quic server " + remote + ": " + c.getStats());
                     c.close();
                     server.close();
                     port.release();

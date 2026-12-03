@@ -21,7 +21,10 @@ final class Control {
                     d.role.complete(leader);
                     d.newGeneration();
                 }
-                case "connection-hints" -> { if (d.generation != null) d.generation.addHints(list(m, "hints")); }
+                case "connection-hints" -> {
+                    var g = d.generation != null ? d.generation : d.upgrader;
+                    if (g != null) g.addHints(list(m, "hints"));
+                }
                 case "reconnect" -> {
                     if (d.leader()) return;
                     if (d.link != null) { var l = d.link; d.link = null; d.streams.use(null); l.close(); }
@@ -37,6 +40,27 @@ final class Control {
                 default -> {}
             }
         }
+    }
+
+    /** A better path than the relay came up in the same generation: move to it; unacknowledged records go again on it. */
+    static void upgraded(Dilation d, Generation g, Link l) {
+        synchronized (d) {
+            if (g != d.upgrader || d.stopped) { l.close(); return; }
+            d.upgrader = null;
+            var old = d.link;
+            use(d, l);
+            if (old != null) old.close();
+            d.notices.accept("dilation: better path, now " + l.description + (old == null ? "" : " (was " + old.description + ")"));
+        }
+    }
+
+    /** Makes this link the one in use: its writer, the re-sending of unacknowledged records, its reader and keepalive. */
+    static void use(Dilation d, Link l) {
+        d.link = d.last = l;
+        l.start(x -> lost(d, x));
+        d.streams.use(l);
+        Thread.ofPlatform().daemon().name("dilation reader").start(() -> Records.readLoop(d, l));
+        if (d.leader()) Thread.ofVirtual().name("dilation keepalive").start(() -> Records.keepAlive(d, l));
     }
 
     /** The Leader asks for a new generation; the Follower waits to be asked. */

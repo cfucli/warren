@@ -7,6 +7,8 @@ import static cfucli.warren.wormhole.json.Json.*;
 /** Dilation versions we speak ("ged", as Python 0.25) and what our {@code version} message says about them. */
 public final class Abilities {
     public static final List<String> VERSIONS = List.of("ged");
+    /** Our dilation ability: a relay link is replaced by a better path found in the same generation. */
+    public static final String UPGRADE = "warren-upgrade-v1";
 
     private Abilities() {}
 
@@ -14,7 +16,13 @@ public final class Abilities {
     public static Map<String, Object> versionFields(boolean quic) {
         var abilities = new ArrayList<Object>(List.of(obj("type", "direct-tcp-v1"), obj("type", "relay-v1")));
         if (quic) abilities.add(obj("type", QuicHints.TYPE));
+        abilities.add(obj("type", UPGRADE));
         return obj("can-dilate", VERSIONS, "dilation-abilities", abilities);
+    }
+
+    /** Whether the peer's {@code version} message lists this type in {@code dilation-abilities}. */
+    public static boolean offered(Map<String, Object> peerVersions, String type) {
+        return list(peerVersions, "dilation-abilities").stream().anyMatch(a -> a instanceof Map<?, ?> m && type.equals(m.get("type")));
     }
 
     public static boolean supported(Map<String, Object> peerVersions) {

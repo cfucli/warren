@@ -12,6 +12,8 @@ public final class QuicDial {
         if (System.getProperty("tech.kwik.core.no-security-warnings") == null) System.setProperty("tech.kwik.core.no-security-warnings", "true");
     }
 
+    static final boolean DEBUG = Boolean.getBoolean("cfucli.warren.quic.stats");
+
     private QuicDial() {}
 
     public static Pipe connect(UdpPort port, InetSocketAddress server, String alpn, Via via, Duration timeout) throws IOException {
@@ -31,6 +33,7 @@ public final class QuicDial {
             var s = c.createStream(true);
             port.retain();
             return new Pipe(s.getInputStream(), s.getOutputStream(), () -> {
+                if (DEBUG) System.err.println("quic client " + server + ": " + c.getStats());
                 c.close();
                 view.close();
                 port.release();

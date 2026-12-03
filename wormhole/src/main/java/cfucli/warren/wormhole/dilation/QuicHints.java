@@ -33,9 +33,4 @@ final class QuicHints {
         }
         return out;
     }
-
-    /** Whether the peer's {@code version} message says it understands these hints. */
-    static boolean offeredBy(Map<String, Object> peerVersions) {
-        return list(peerVersions, "dilation-abilities").stream().anyMatch(a -> a instanceof Map<?, ?> m && TYPE.equals(m.get("type")));
-    }
 }

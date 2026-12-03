@@ -20,6 +20,8 @@ public final class Race {
 
     public void workedButLost(Attempt a) { end(a, Outcome.WORKED_BUT_LOST, null); }
 
+    public void upgraded(Attempt a) { end(a, Outcome.UPGRADED, null); }
+
     /** A failure; once another attempt has won, an unfinished attempt counts as abandoned instead. */
     public void failed(Attempt a, Throwable why) {
         var decided = attempts.stream().anyMatch(x -> x.outcome() == Outcome.WON);

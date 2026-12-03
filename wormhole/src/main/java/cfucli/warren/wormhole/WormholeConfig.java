@@ -18,4 +18,5 @@ public final class WormholeConfig extends WormholeConfig_A {
     Boolean quic = true;
     String stunServers = "stun.cloudflare.com:3478,stun.l.google.com:19302";
     Integer quicDelayMillis = 500;
+    Integer quicRelayDelayMillis = 3000;
 }
