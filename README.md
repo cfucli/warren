@@ -1,8 +1,8 @@
 # cfucli-wormhole
 
-[magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) in plain Java: send a file, a directory or a short text to another computer with a code like `7-crossover-clockwork`. It speaks the same protocol as the official clients, so either end can be this library, the Python `wormhole`, [wormhole-william](https://github.com/psanford/wormhole-william) (Go) or [magic-wormhole.rs](https://github.com/magic-wormhole/magic-wormhole.rs).
+[magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) in plain Java: send a file, a directory or a short text to another computer with a code like `7-crossover-clockwork`. It speaks the same protocols as the official clients, so either end can be this library, the Python `wormhole`, [wormhole-william](https://github.com/psanford/wormhole-william) (Go) or [magic-wormhole.rs](https://github.com/magic-wormhole/magic-wormhole.rs). Between two ends of this library, a transfer runs over a **dilated** wormhole: a connection that rebuilds itself when the network drops and carries on where it stopped, and that resumes from a partial file after a restart.
 
-Java 25. Dependencies: Bouncy Castle (`bcprov-jdk18on`, for XSalsa20 and Poly1305, which the JDK lacks) and DataHelper (`@Data` for the small result types). No native code.
+Java 25. Dependencies: Bouncy Castle (`bcprov-jdk18on`: XSalsa20, Poly1305, X25519, BLAKE2) and DataHelper (`@Data` for the small result types). No native code.
 
 ```xml
 <dependency>
@@ -25,38 +25,44 @@ var in = wormhole.receive("7-crossover-clockwork", Path.of("downloads"), null);
 Result r = in.await();                               // r.path() is the file, or r.text() for a text
 ```
 
-- `send(Path, Consumer<Progress>)`: a file, or a directory (sent as a zip, as the official clients do). `sendText(String, ...)` for text.
-- `receive(String code, Path dir, Consumer<Progress>)`: takes whatever is offered. A file lands in `dir` under the offered name, made safe (no path parts, no reserved names) and never overwriting: `name (1).ext` if it exists. Data goes to `name.part` first and is renamed when complete; a directory is unzipped into `dir/<dirname>`.
+- `send(Path, Consumer<Progress>)`: a file or a directory. `sendText(String, ...)` for text.
+- `receive(String code, Path dir, Consumer<Progress>)`: takes whatever is offered. A file lands in `dir` under the offered name, made safe (no path parts, no reserved names) and never overwriting: `name (1).ext` if it exists.
 - `Transfer.cancel()` stops a running transfer on both ends; `Transfer.future()` for async use.
-- `Progress`: `stage` (WAITING_FOR_PEER, KEY_ESTABLISHED, CONNECTING, TRANSFERRING, VERIFYING, DONE), `done`, `total`, `detail` (the connection used, the verifier).
+- `Progress`: `stage` (WAITING_FOR_PEER, KEY_ESTABLISHED, CONNECTING, TRANSFERRING, VERIFYING, DONE), `done`, `total`, `detail` (the connection in use, the verifier, reconnects, "resuming at N bytes").
 - `WrongCodeException` when the peer's messages do not decrypt (mistyped code, or someone guessing).
-- `WormholeConfig`: `mailboxUrl` (default `ws://relay.magic-wormhole.io:4000/v1`), `transitRelay` (default `tcp:transit.magic-wormhole.io:4001`), `appId` (default `lothar.com/wormhole/text-or-file-xfer`, the one the official clients use), `codeWords`, `direct` / `relay` (switch either connection kind off), `relayDelayMillis`, `connectTimeoutSeconds`, `mailboxReconnectSeconds` (how long to keep trying after the mailbox connection drops, default 600; 0 turns reconnecting off).
+- `WormholeConfig`: `mailboxUrl` (default `wss://relay.magic-wormhole.io/v1`, the Python client's default since 0.25; `ws://relay.magic-wormhole.io:4000/v1`, which Go and Rust use, is the same mailbox), `transitRelay` (default `tcp:transit.magic-wormhole.io:4001`), `appId` (default `lothar.com/wormhole/text-or-file-xfer`, the one the official clients use), `codeWords`, `direct` / `relay` (switch either connection kind off), `relayDelayMillis`, `connectTimeoutSeconds`, `mailboxReconnectSeconds` (default 600; 0 turns reconnecting off), `dilation` (default on).
 
 Files of any size stream through a fixed buffer; nothing holds a whole file in memory (the 1 GiB runs below used `-Xmx64m`).
 
+## How a transfer goes
+
+Both ends say in their `version` message what they can do. If both offer dilation (`can-dilate: ["ged"]`) and the dilated file transfer (`app_versions.transfer-v2`), the file goes over dilation (below). Otherwise, which is the case with every official client today, it goes the classic way: a transit connection and one encrypted stream, as in file-transfer protocol v1. Nothing has to be configured either way.
+
 ## What it implements
 
-- Mailbox (rendezvous) client protocol v1 over `java.net.http.WebSocket`: bind, allocate, claim, open, add, release, close with mood. A ping every 30 s keeps the connection alive through NAT (dead after 70 s without an answer). If the connection drops once the mailbox is open, it reconnects with a growing delay (1 s, times 1.5, at most 60 s) as the Python client does: same side, claim and open again, and our messages the server has not yet echoed back are sent again (the peer ignores duplicates by phase).
+- Mailbox (rendezvous) client protocol v1 over `java.net.http.WebSocket`: bind, allocate, claim, open, add, release, close with mood. A ping every 30 s keeps the connection alive through NAT (dead after 70 s without an answer). If the connection drops once the mailbox is open, it reconnects with a growing delay (1 s, times 1.5, at most 60 s) as the Python client does: same side, claim and open again, and our messages the server has not yet echoed back are sent again. A still-claimed nameplate is released before closing (the server fails the last side's close otherwise).
 - SPAKE2 exactly as python-spake2 0.9 does it (symmetric mode, Ed25519 group, its own hash-to-scalar and hash-to-point), checked against vectors recorded from the Python implementation.
-- Key derivation (HKDF-SHA256 phase keys, verifier, transit key) and NaCl secretbox messages.
-- File-transfer protocol v1: text, file and `zipfile/deflated` directory offers, answers and errors.
-- Transit: both ends listen and dial, direct hints (all non-loopback addresses, IPv4 and IPv6) first, the relay (`please relay ... for side ...`) after `relayDelayMillis`, the sender picks the first handshake to finish; encrypted records with counter nonces; the final SHA-256 ack is checked.
+- Key derivation (HKDF-SHA256 phase keys, verifier, transit key, dilation key) and NaCl secretbox messages.
+- Classic file transfer (protocol v1): text, file and `zipfile/deflated` directory offers, answers and errors, over Transit: both ends listen and dial, direct hints (all non-loopback addresses, IPv4 and IPv6) first, the relay after `relayDelayMillis`, encrypted records with counter nonces, the final SHA-256 ack.
+- **Dilation, version "ged"**, compatible with the Python implementation (the only other one): Noise `NNpsk0_25519_ChaChaPoly_BLAKE2s` keyed by the dilation key (checked against the cacophony test vector), prologues, Leader/Follower roles, connection hints and generations through `dilate-N` mailbox messages, frames split at the Noise limits, PING/PONG keepalive (the Leader drops a silent connection after 60 s), OPEN/DATA/CLOSE/ACK records, an outbound queue of unacknowledged records (bounded at 16 MiB, re-sent in order on every new connection) and subchannels by subprotocol name. When the connection breaks, the Leader asks for a new generation and the transfer carries on over it.
+- **Dilated file transfer ("transfer-v2")**, after the draft in [magic-wormhole-protocols PR 23](https://github.com/magic-wormhole/magic-wormhole-protocols/pull/23): one subchannel per offer, msgpack messages with a kind byte (FileOffer, DirectoryOffer, OfferAccept, OfferReject, data, FileAcknowledge), data records of at most 65,510 bytes, a 32-byte BLAKE2b of each file acknowledged by both sides. Directories are sent file by file, not as a zip. No other client implements this draft yet, so it is used only between two ends of this library.
+- **Resume after a restart** (our feature `resume-v1`, declared through the draft's `features` mechanism, following what Syncthing does with its temporary files): the receiver writes `~cfucli~<name>.part` beside the destination and records in `~cfucli~<name>.part.json` the file's name, size and timestamp and how many bytes are on disk for certain (an fsync every 16 MiB comes first). When the same file is offered again, under a new code, the receiver answers with that length and the SHA-256 of the prefix; the sender compares it with its own file and continues from there (kind 7, ResumeFrom), or from the start if anything differs. The whole-file BLAKE2b still covers every byte.
 
 ## What it does not
 
-- Dilation, transfer-v2, and the `can-dilate` capability. Every official client still sends files with transfer-v1, which this implements, so interop does not need it. What dilation would add is a connection that survives a network change mid-transfer and several transfers over one wormhole; the Python implementation of it is about 3,200 lines (Noise encryption, its own framing, reconnection), and the Rust client keeps it behind an experimental flag. Worth doing when a resumable multi-GB transfer is needed and the official clients default to it.
-- Tor and onion hints, relay-v2 (WebSocket relays). Tor hides the two IP addresses from each other and from the servers, at the cost of a local Tor daemon and much slower transfers; relay-v2 is for browsers, which cannot open TCP sockets. Neither is something cfucli needs.
-- Journal mode (a client that exits between messages and resumes later). A transfer that loses its mailbox connection for longer than `mailboxReconnectSeconds`, or its transit connection, fails and has to be started again.
+- Tor and onion hints, relay-v2 (WebSocket relays), UPnP, UDP hole punching. Tor hides the two addresses from each other and from the servers, but needs a Tor daemon and is far slower; relay-v2 exists for browsers, which cannot open TCP sockets; UPnP and QUIC/uTP hole punching are what Syncthing and BitTorrent add for NAT traversal, at a cost that only pays off once measured transfers show the relay used often.
+- Journal mode (a client that exits between messages and continues later). Resume across a restart is done instead at the file level, as above; meeting again needs a new code, which an application such as cfucli can pass over its own channel.
+- Resume of a directory transfer (files arrive whole or are sent again), and compression.
 - Code completion (`list`), QR codes, a CLI of its own.
 - Constant-time arithmetic: the Ed25519 math uses `BigInteger`, like python-spake2 does; the scalars are per transfer.
 
-Interop note: with a non-default `appId`, the transit key follows Go and Rust (appid + `/transit-key`); the Python client always uses the default appid there.
+Interop notes: with a non-default `appId`, the transit key follows Go and Rust (appid + `/transit-key`); the Python client always uses the default appid there. Socket loops run on platform threads: on Windows a virtual thread blocked in a large socket write can miss its wake-up (JDK-8334574, still open), which stalled a dilated connection here about one run in three until the change.
 
 ## Tests
 
-`mvn test` runs the offline unit tests: SPAKE2 against the Python vectors, the NaCl secretbox test vector, HKDF (RFC 5869), JSON, codes and file-name sanitising.
+`mvn test` runs the offline unit tests: SPAKE2 against the Python vectors, the NaCl secretbox test vector, HKDF (RFC 5869), Noise against the cacophony vector, dilation record encoding and frame splitting, msgpack, JSON, codes and file-name sanitising.
 
-The network probes are a main method in the test sources, `cfucli.wormhole.probe.Probe`, run against the real public servers:
+The network probes are main methods in the test sources, run against the real public servers:
 
 ```
 mvn -q test-compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt
@@ -64,35 +70,39 @@ java -cp "target/classes;target/test-classes;<contents of target/cp.txt>" cfucli
 # or: mvn -q exec:java -Dexec.args="<command>"
 ```
 
-- `gen <file> <MiB>`: a file of pseudo-random bytes. `sha256 <file>`.
-- `self <file> <dir>`: send and receive in one process, compare SHA-256, print the throughput.
-- `send <file|dir> [--code-file f]`, `send-text <text>`, `receive <code> <dir>`: one side, to pair with another process or an official client.
-- `cancel <file> <dir> <ms>`: start a self transfer and cancel the sender after `ms`.
-- `reconnect <file> <dir> <ms>`: cut the sender's mailbox connection for `ms` while it waits, then start the receiver.
-- `--relay-only` (no direct hints, everything through the relay) and `--direct-only` (no relay).
+- `Probe gen <file> <MiB>`, `Probe sha256 <file>`.
+- `Probe self <file> <dir>`: send and receive in one process (dilated), compare SHA-256, print the throughput.
+- `Probe send <file|dir> [--code-file f] [--mailbox url]`, `Probe send-text <text>`, `Probe receive <code> <dir>`: one side, to pair with another process or an official client (which makes it classic).
+- `Probe cancel <file> <dir> <ms>`, `Probe reconnect <file> <dir> <ms>` (cut the sender's mailbox connection through a local proxy while it waits), `--relay-only`, `--direct-only`.
+- `ResilienceProbe relay-drop <file> <dir> <ms>...`: both ends forced through a transit relay on localhost that cuts every connection at the given times. `ResilienceProbe resume <file> <dir> <ms>`: cancel both ends after `ms`, then send again with a new code.
+- `DilateProbe echo-server [code]`, `DilateProbe echo-client <code> [--drop-after N]`: dilation against any peer, with an optional deliberate connection drop. The matching Python peer is `src/test/python/dilation_peer.py`, run with `uv run --python 3.13 --with "magic-wormhole[dilate]==0.25.0" python dilation_peer.py echo-server` (or `echo-client CODE`).
 
-For interop the peer was wormhole-william v1.0.8 (`wormhole-william-windows-amd64.exe` from its GitHub release; no checksum is published, SHA-256 of the downloaded file `3070dfb895630fc01b4deabeffc3574681bb63f1dbd82f959aa663a6e09891fe`, 14108160 bytes), plus a build of its current source (f765b96). `echo y | wormhole-william receive <code>` accepts the offer without a prompt. The Rust peer was the magic-wormhole.rs CLI 0.8.1 (`magic-wormhole-cli-x86_64-pc-windows-gnu.tgz`, SHA-256 `67898966c1d88778f04ab77b6bdedc98ec35de0b11c5410e32b85aaa47b08c66`, as published with the release); `wormhole-rs receive --noconfirm --out-dir <dir> <code>`.
+Peers used: wormhole-william v1.0.8 (`wormhole-william-windows-amd64.exe` from its GitHub release; no checksum is published, SHA-256 of the downloaded file `3070dfb895630fc01b4deabeffc3574681bb63f1dbd82f959aa663a6e09891fe`) and a build of its source at f765b96; magic-wormhole.rs CLI 0.8.1 (`magic-wormhole-cli-x86_64-pc-windows-gnu.tgz`, SHA-256 `67898966c1d88778f04ab77b6bdedc98ec35de0b11c5410e32b85aaa47b08c66` as published); magic-wormhole 0.25.0 from PyPI, locally through `uv` and on a Google Colab runtime.
 
 ## Measured (2026-12-03, one Windows machine, public servers, home internet)
 
-Both peers on the same machine, so "direct" is loopback-like and measures CPU, and "relay" goes out to transit.magic-wormhole.io and back. Times include the mailbox round trips (about 4 s of the small transfers).
+Both peers on the same machine unless said otherwise, so "direct" measures CPU and "relay" goes out to transit.magic-wormhole.io and back. Times include several mailbox round trips (about 4 s of the small transfers; more when the mailbox round trip was 1.5 s later in the day).
 
-- self, 5 MiB: direct 4.5 s; relay-only 15.9 s.
-- cfucli-wormhole to wormhole-william, 5 MiB: direct 6.3 s; relay 19.1 s. SHA-256 equal.
-- wormhole-william to cfucli-wormhole, 5 MiB: direct 4.9 s; relay 23.3 s. SHA-256 equal.
-- self, 1 GiB, `-Xmx64m`: 27.9 s (36.7 MiB/s with both ends' crypto in one process). SHA-256 equal.
-- cfucli-wormhole to wormhole-william, 1 GiB: 24.5 s, of which 19 s data (about 54 MiB/s). SHA-256 equal.
-- wormhole-william to cfucli-wormhole, 1 GiB: 33.2 s, of which 29 s data (about 35 MiB/s; the Go sender uses 16 KiB records). SHA-256 equal.
-- magic-wormhole.rs 0.8.1 both ways, 5 MiB, direct: SHA-256 equal. The data moved in under a second; most of the 20 s was the Rust client's own start-up and its wait before answering the offer.
-- Mailbox drop (`reconnect <file> <dir> <ms>`: the sender reaches the server through a local proxy that cuts the connection and refuses new ones for 8 s while the sender waits for its peer): the sender reconnected on its 4th attempt, the receiver arrived meanwhile, the transfer completed, SHA-256 equal.
-- Text both ways, directories both ways, a wrong code (both ends report `WrongCodeException`), cancel mid-transfer (both ends stop, the `.part` file is removed): all as expected.
+Classic protocol, against the official clients (SHA-256 equal every time):
 
-Across the internet, against the official Python client (magic-wormhole 0.25.0 on a Google Colab runtime in a US datacenter, the other end on a home connection behind NAT):
+- wormhole-william, 5 MiB both ways, direct and relay; 1 GiB both ways direct (24.5 s and 33.2 s, of which 19 s and 29 s data).
+- magic-wormhole.rs 0.8.1, 5 MiB both ways, direct.
+- Python CLI 0.25.0, 5 MiB both ways; and across the internet from a Colab runtime, 20 MiB each way through the relay (14.0 s and 33.3 s).
+- A sender on `wss://relay.magic-wormhole.io/v1` and a receiver on `ws://relay.magic-wormhole.io:4000/v1` meet: the same mailbox.
+- Text and directories both ways, a wrong code (`WrongCodeException` on both ends), cancel mid-transfer, a mailbox connection cut for 8 s while waiting (reconnected on the 4th attempt): as expected.
 
-- Python to cfucli-wormhole, 20 MiB: 14.0 s (8 s data). The Colab side offered only its private address, so the transfer went through the relay after the 2 s delay. SHA-256 equal; the Python sender reported "Confirmation received".
-- The same file back, cfucli-wormhole to Python, 20 MiB: 33.3 s (17 s data, limited by the home upload), through the relay. The returned copy's SHA-256 equals the original's on the Colab side.
+Dilation against the Python implementation (`dilation_peer.py`, magic-wormhole 0.25.0):
 
-The throughput ceiling is the pure-Java XSalsa20-Poly1305 of Bouncy Castle.
+- Echo of messages of 1 B to 2 MB (some larger than one Noise message) in both directions, Java as Leader and as Follower: 8 of 8 and 4 of 4 runs correct.
+- With the connection dropped on purpose mid-exchange by either side, in both roles: a new generation within about a second, every echo correct, nothing lost or repeated.
+
+Dilated file transfer between two ends of this library:
+
+- 5 MiB in 5.0 s; 1 GiB with `-Xmx64m` in 32.2 s (27 s data), SHA-256 equal.
+- 1 GiB through a local relay that cut every connection twice during the transfer: generations 2 and 3 were built within 0.3 s of each cut, the transfer finished in 26 s without starting over, SHA-256 equal.
+- 1 GiB cancelled on both ends after 6 s (128 MiB written, 64 MiB recorded as safe at the time), then sent again with a new code: resumed at 67,146,725 bytes, finished, SHA-256 equal, the partial files removed.
+
+The throughput ceiling is the pure-Java XSalsa20-Poly1305 of Bouncy Castle for the classic path and ChaCha20-Poly1305 plus BLAKE2b for the dilated one.
 
 ## Licence
 

@@ -15,6 +15,8 @@ public final class Probe {
         if (opts.remove("--relay-only")) cfg.direct(false);
         if (opts.remove("--direct-only")) cfg.relay(false);
         var codeFile = option(opts, "--code-file");
+        var mailboxUrl = option(opts, "--mailbox");
+        if (mailboxUrl != null) cfg.mailboxUrl(mailboxUrl);
         var w = new Wormhole(cfg);
         switch (opts.getFirst()) {
             case "send" -> {

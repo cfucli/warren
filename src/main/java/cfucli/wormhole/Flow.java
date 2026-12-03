@@ -1,6 +1,7 @@
 package cfucli.wormhole;
 
 import module java.base;
+import cfucli.wormhole.dilation.*;
 import cfucli.wormhole.json.Json;
 import cfucli.wormhole.session.*;
 import cfucli.wormhole.transit.*;
@@ -19,7 +20,8 @@ abstract class Flow {
     Mailbox mailbox;
     Channel channel;
     String nameplate;
-    long lastReport;
+    long lastReport, lastDone, lastTotal;
+    Stage lastStage = Stage.WAITING_FOR_PEER;
 
     Flow(WormholeConfig cfg, Consumer<Progress> listener) {
         this.cfg = cfg;
@@ -27,6 +29,9 @@ abstract class Flow {
     }
 
     void report(Stage stage, long done, long total, String detail) {
+        lastStage = stage;
+        lastDone = done;
+        lastTotal = total;
         var now = System.nanoTime();
         if (stage == Stage.TRANSFERRING && done < total && now - lastReport < 200_000_000L) return;
         lastReport = now;
@@ -96,7 +101,34 @@ abstract class Flow {
 
     static String json(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
 
-    Map<String, Object> ourVersions() { return obj("app_versions", obj()); }
+    /** "send" or "receive" for transfer-v2, or null when this flow never dilates (text). */
+    abstract String mode();
+
+    Map<String, Object> ourVersions() {
+        if (!cfg.dilation() || mode() == null) return obj("app_versions", obj());
+        var v = new LinkedHashMap<String, Object>(Abilities.versionFields());
+        v.put("app_versions", V2.versions(mode()));
+        return v;
+    }
+
+    /** Both sides speak transfer-v2 over dilation; otherwise the classic transit protocol is used. */
+    boolean dilated(Map<String, Object> peerVersions) {
+        return cfg.dilation() && mode() != null && Abilities.supported(peerVersions) && V2.offered(peerVersions);
+    }
+
+    Dilation dilate() throws IOException, InterruptedException {
+        report(Stage.CONNECTING, 0, 0, "dilating");
+        var d = transfer.track(new Dilation(channel, ourRelay(), cfg.direct(), Duration.ofMillis(cfg.relayDelayMillis()), this::note));
+        d.start().awaitConnected(Duration.ofSeconds(cfg.connectTimeoutSeconds()));
+        return d;
+    }
+
+    /** A notice from below (a reconnect, say), reported with the current progress numbers. */
+    void note(String notice) {
+        if (lastStage == Stage.DONE) return;
+        lastReport = 0;
+        report(lastStage, lastDone, lastTotal, notice);
+    }
 
     static Map<String, Object> ack(String sha256) { return Json.obj("ack", "ok", "sha256", sha256); }
 }

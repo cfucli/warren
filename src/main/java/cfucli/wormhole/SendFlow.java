@@ -33,9 +33,13 @@ final class SendFlow extends Flow {
         return transfer.start(() -> run(this::send));
     }
 
+    String mode() { return text == null ? "send" : null; }
+
     Result send() throws Exception {
         keyExchange(transfer.code());
         if (text != null) return sendText();
+        var peer = channel.peerVersions();
+        if (dilated(peer)) return new DilatedSend(this, path, V2.resumable(peer)).run();
         Path zip = null;
         try {
             var dir = Files.isDirectory(path);

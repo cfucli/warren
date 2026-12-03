@@ -22,10 +22,14 @@ final class ReceiveFlow extends Flow {
         return transfer.start(() -> run(this::receive));
     }
 
+    String mode() { return "receive"; }
+
     Result receive() throws Exception {
         transfer.track(openMailbox());
         mailbox.claimAndOpen(nameplate);
         keyExchange(transfer.code());
+        var peer = channel.peerVersions();
+        if (dilated(peer)) return new DilatedReceive(this, dir, V2.resumable(peer)).run();
         var theirs = new Hints();
         while (true) {
             var m = channel.receive();
