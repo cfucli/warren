@@ -29,7 +29,8 @@ public final class Probe {
             }
             case "receive" -> done(w.receive(opts.get(1), Path.of(opts.get(2)), Probe::print).await());
             case "self" -> self(w, Path.of(opts.get(1)), Path.of(opts.get(2)));
-            case "cancel" -> cancel(w, Path.of(opts.get(1)), Path.of(opts.get(2)), Long.parseLong(opts.get(3)));
+            case "reconnect" -> reconnect(Path.of(opts.get(1)), Path.of(opts.get(2)), Long.parseLong(opts.get(3)));
+            case "cancel" ->cancel(w, Path.of(opts.get(1)), Path.of(opts.get(2)), Long.parseLong(opts.get(3)));
             case "gen" ->gen(Path.of(opts.get(1)), Long.parseLong(opts.get(2)));
             case "sha256" -> System.out.println(sha256(Path.of(opts.get(1))));
             default -> usage();
@@ -87,7 +88,23 @@ public final class Probe {
         if (!same) System.exit(1);
     }
 
-    static void cancel(Wormhole w, Path file, Path dir, long afterMillis) throws Exception {
+    /** The sender reaches the mailbox server through a proxy that is cut while it waits; the receiver comes later. */
+    static void reconnect(Path file, Path dir, long downMillis) throws Exception {
+        try (var proxy = new DropProxy("relay.magic-wormhole.io", 4000)) {
+            var senderCfg = new WormholeConfig().mailboxUrl("ws://127.0.0.1:" + proxy.port + "/v1");
+            var send = new Wormhole(senderCfg).send(file, p -> System.out.println("  sender: " + p.stage() + "  " + p.detail()));
+            System.out.println("RECONNECT code " + send.code() + ", cutting the sender's mailbox connection for " + downMillis + " ms");
+            Thread.sleep(2000);
+            proxy.cut(downMillis);
+            Thread.sleep(3000);
+            System.out.println("RECONNECT starting the receiver");
+            var got = new Wormhole().receive(send.code(), dir, p -> {}).await();
+            send.await();
+            System.out.println("RECONNECT done, sha256-equal=" + sha256(file).equals(sha256(got.path())) + " via=" + got.connection());
+        }
+    }
+
+    static void cancel(Wormhole w,Path file, Path dir, long afterMillis) throws Exception {
         var send = w.send(file, p -> {});
         var recv = w.receive(send.code(), dir, Probe::print);
         Thread.sleep(afterMillis);

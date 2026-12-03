@@ -13,4 +13,5 @@ public final class WormholeConfig extends WormholeConfig_A {
     Boolean relay = true;
     Integer relayDelayMillis = 2000;
     Integer connectTimeoutSeconds = 120;
+    Integer mailboxReconnectSeconds = 600;
 }

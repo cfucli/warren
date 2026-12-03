@@ -31,12 +31,13 @@ abstract class Flow {
         if (stage == Stage.TRANSFERRING && done < total && now - lastReport < 200_000_000L) return;
         lastReport = now;
         try {
-            listener.accept(new Progress().stage(stage).code(transfer.code()).done(done).total(total).detail(detail));
+            listener.accept(new Progress().stage(stage).code(transfer == null ? null : transfer.code()).done(done).total(total).detail(detail));
         } catch (RuntimeException ignored) {}
     }
 
     Mailbox openMailbox() throws WormholeException {
-        mailbox = Mailbox.connect(cfg.mailboxUrl(), cfg.appId(), VERSION);
+        mailbox = Mailbox.connect(cfg.mailboxUrl(), cfg.appId(), VERSION, Duration.ofSeconds(cfg.mailboxReconnectSeconds()),
+            notice -> report(Stage.WAITING_FOR_PEER, 0, 0, notice));
         channel = new Channel(mailbox, cfg.appId());
         return mailbox;
     }
@@ -45,7 +46,7 @@ abstract class Flow {
         channel.startPake(code);
         report(Stage.WAITING_FOR_PEER, 0, 0, mailbox.motd());
         channel.awaitKey();
-        mailbox.release(nameplate);
+        mailbox.release();
         report(Stage.KEY_ESTABLISHED, 0, 0, "verifier " + HexFormat.of().formatHex(channel.verifier()));
     }
 
