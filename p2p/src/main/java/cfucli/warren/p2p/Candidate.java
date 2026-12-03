@@ -9,7 +9,7 @@ import datapotter.datahelper.Data;
  */
 @Data
 public final class Candidate extends Candidate_A {
-    public static final String SERVER = "server", CLIENT = "client", HOST = "host", SRFLX = "srflx";
+    public static final String SERVER = "server", CLIENT = "client", HOST = "host", SRFLX = "srflx", MAPPED = "mapped";
 
     String role;
     String kind;

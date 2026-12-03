@@ -32,6 +32,7 @@ public final class Dilation implements Closeable {
     List<HostPort> stun = List.of();
     Duration quicDelay = Duration.ZERO, quicRelayDelay;
     UdpSockets udpSockets = UdpSockets.SYSTEM;
+    PortMapper mapper;
     boolean quic, quicWithPeer, upgradeWithPeer;
     Generation generation, upgrader;
     Link link, last;
@@ -59,6 +60,12 @@ public final class Dilation implements Closeable {
 
     /** When both ends punch QUIC, the relay may wait a little longer: it is the last resort. */
     Duration relayDelay() { return quicWithPeer && quicRelayDelay != null ? quicRelayDelay : relayDelay; }
+
+    /** Ask the router (PCP, NAT-PMP, UPnP) to open our listener ports; mappings are removed on close. */
+    public Dilation portMapping(boolean on) {
+        mapper = on ? new PortMapper() : null;
+        return this;
+    }
 
     /** Where QUIC's UDP sockets come from (a simulated NAT in tests). */
     public Dilation udpSockets(UdpSockets sockets) {
@@ -186,5 +193,6 @@ public final class Dilation implements Closeable {
         if (link != null) link.close();
         if (generation != null) generation.close();
         if (upgrader != null) upgrader.close();
+        if (mapper != null) mapper.close();
     }
 }

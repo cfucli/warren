@@ -53,6 +53,8 @@ public final class QuicRendezvous implements Closeable {
 
     public List<Candidate> candidates() { return List.copyOf(ours); }
 
+    public int serverPort() { return server.port(); }
+
     /** What STUN said about the NAT in front of our server and client ports. */
     public String nat() { return "server port: " + serverMapping + "; client port: " + clientMapping; }
 
@@ -75,7 +77,11 @@ public final class QuicRendezvous implements Closeable {
     }
 
     void dial(Candidate c, InetSocketAddress a) {
-        var via = Candidate.SRFLX.equals(c.kind()) ? punchedVia(a, false) : Via.direct(Transport.QUIC, a, false);
+        var via = switch (String.valueOf(c.kind())) {
+            case Candidate.SRFLX -> punchedVia(a, false);
+            case Candidate.MAPPED -> Via.direct(Transport.QUIC, a, false).route(Route.MAPPED);
+            default -> Via.direct(Transport.QUIC, a, false);
+        };
         var attempt = race.begin(via);
         try {
             var pipe = QuicDial.connect(client, a, alpn, via, DIAL_TIMEOUT);

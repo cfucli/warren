@@ -4,12 +4,15 @@ import module java.base;
 import cfucli.warren.p2p.*;
 import cfucli.warren.wormhole.transit.*;
 
+import static cfucli.warren.wormhole.json.Json.*;
+
 /** The TCP part of one generation: our listener and hints, dials to the peer's direct hints and to relays (after a delay). */
 final class GenerationTcp {
     final Generation g;
     final ServerSocket listener;
     final Set<HostPort> dialled = ConcurrentHashMap.newKeySet();
     volatile boolean peerOffersDirect;
+    volatile PortMapping mapped;
 
     GenerationTcp(Generation g, boolean listen) throws IOException {
         this.g = g;
@@ -22,6 +25,23 @@ final class GenerationTcp {
         if (listener != null) Thread.ofVirtual().start(this::acceptLoop);
         g.owner.sendHints(Hints.hintList(listener == null ? 0 : listener.getLocalPort(), g.owner.relay));
         if (g.owner.relay != null) dial(g.owner.relay, true, g.owner.relayDelay());
+        if (listener != null && g.owner.mapper != null) Thread.ofVirtual().start(this::mapListener);
+    }
+
+    /** A port opened on the router for our listener is one more direct hint, usable by any magic-wormhole peer. */
+    void mapListener() {
+        var m = g.owner.mapper.map(true, listener.getLocalPort(), 3600);
+        if (m == null || g.closed) return;
+        mapped = m;
+        g.owner.notices.accept("port mapped: " + m.describe());
+        g.owner.sendHints(List.of(obj("type", "direct-tcp-v1", "priority", 0.5, "hostname", m.externalHost(), "port", m.externalPort())));
+    }
+
+    /** Accepted from a public IPv4 address while our listener has a router mapping: it came in through the mapping. */
+    Via inbound(InetSocketAddress from) {
+        var via = Via.direct(Transport.TCP, from, true);
+        if (mapped != null && via.route() == Route.DIRECT && from.getAddress() instanceof Inet4Address) via.route(Route.MAPPED);
+        return via;
     }
 
     void addHints(List<?> hints) {
@@ -64,7 +84,7 @@ final class GenerationTcp {
         while (!g.closed) {
             try {
                 var s = listener.accept();
-                var a = g.race.begin(Via.direct(Transport.TCP, (InetSocketAddress) s.getRemoteSocketAddress(), true));
+                var a = g.race.begin(inbound((InetSocketAddress) s.getRemoteSocketAddress()));
                 Thread.ofVirtual().start(() -> {
                     try {
                         g.handshake(Pipe.of(s, a.via()), a);

@@ -23,6 +23,9 @@ public final class ConnectionOptions {
     @Option(names = "--no-quic", description = "Do not try QUIC with hole punching (used only when both ends are warren).")
     boolean noQuic;
 
+    @Option(names = "--no-port-mapping", description = "Do not ask the router (UPnP, NAT-PMP, PCP) to open a port.")
+    boolean noPortMapping;
+
     @Option(names = {"-v", "--verbose"}, description = "At the end, list every connection tried and what became of it.")
     boolean verbose;
 
@@ -34,6 +37,6 @@ public final class ConnectionOptions {
 
     WormholeConfig config() {
         return new WormholeConfig().mailboxUrl(mailbox).transitRelay(relay)
-            .direct(!noDirect).relay(!noRelay).dilation(!noDilation).quic(!noQuic);
+            .direct(!noDirect).relay(!noRelay).dilation(!noDilation).quic(!noQuic).portMapping(!noPortMapping);
     }
 }

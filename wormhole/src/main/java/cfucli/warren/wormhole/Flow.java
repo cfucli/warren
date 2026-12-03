@@ -127,6 +127,7 @@ abstract class Flow {
         report(Stage.CONNECTING, 0, 0, "dilating");
         var d = transfer.track(new Dilation(channel, ourRelay(), cfg.direct(), Duration.ofMillis(cfg.relayDelayMillis()), this::note));
         if (cfg.quic()) d.quic(stunServers(), Duration.ofMillis(cfg.quicDelayMillis()), Duration.ofMillis(cfg.quicRelayDelayMillis())).udpSockets(udpSockets);
+        d.portMapping(cfg.portMapping());
         d.start().awaitConnected(Duration.ofSeconds(cfg.connectTimeoutSeconds()));
         return d;
     }

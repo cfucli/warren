@@ -30,10 +30,19 @@ final class GenerationQuic {
                     early.clear();
                 }
                 if (!waiting.isEmpty()) r.peer(waiting);
+                if (g.owner.mapper != null) map(r);
             } catch (IOException e) {
                 g.owner.notices.accept("quic unavailable: " + e.getMessage());
             }
         });
+    }
+
+    /** A port opened on the router for our QUIC server: one more server candidate, the one that also gets through a symmetric NAT. */
+    void map(QuicRendezvous r) {
+        var m = g.owner.mapper.map(false, r.serverPort(), 3600);
+        if (m == null || g.closed) return;
+        g.owner.notices.accept("port mapped: " + m.describe());
+        g.owner.sendHints(QuicHints.encode(List.of(Candidate.of(Candidate.SERVER, Candidate.MAPPED, m.external()))));
     }
 
     void peer(List<Candidate> theirs, boolean tcpDirectToo) {
