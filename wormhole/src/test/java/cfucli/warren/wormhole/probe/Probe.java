@@ -75,6 +75,7 @@ public final class Probe {
         var mibs = r.bytes() == null || r.millis() == 0 ? 0 : r.bytes() / 1048576.0 / (r.millis() / 1000.0);
         System.out.println("RESULT " + (r.text() != null ? "text=" + r.text() : "file=" + r.file()) + " bytes=" + r.bytes()
             + " ms=" + r.millis() + " MiB/s(overall)=" + "%.1f".formatted(mibs) + " via=" + r.connection());
+        if (r.attempts() != null) System.out.println("ATTEMPTS " + r.attempts());
     }
 
     static void self(Wormhole w, Path file, Path dir) throws Exception {
@@ -87,6 +88,8 @@ public final class Probe {
         var same = sha256(file).equals(sha256(got.path()));
         System.out.println("SELF code=" + send.code() + " bytes=" + sent.bytes() + " seconds=" + "%.1f".formatted(secs)
             + " MiB/s=" + "%.1f".formatted(sent.bytes() / 1048576.0 / secs) + " via=" + got.connection() + " sha256-equal=" + same);
+        System.out.println("ATTEMPTS receiver " + got.attempts());
+        System.out.println("ATTEMPTS sender   " + sent.attempts());
         if (!same) System.exit(1);
     }
 

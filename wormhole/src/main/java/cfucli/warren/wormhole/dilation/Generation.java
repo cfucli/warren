@@ -17,6 +17,7 @@ final class Generation implements Closeable {
     final ServerSocket listener;
     final Set<Closeable> open = ConcurrentHashMap.newKeySet();
     final Set<HostPort> dialled = ConcurrentHashMap.newKeySet();
+    final Race race = new Race();
     volatile boolean finished;
 
     Generation(Dilation owner, boolean leader, boolean listen) throws IOException {
@@ -42,12 +43,13 @@ final class Generation implements Closeable {
 
     void dial(HostPort hp, boolean relay, Duration delay) {
         if (!dialled.add(hp) || finished) return;
+        var a = race.begin(relay ? Via.relay(Transport.TCP, hp, Relays.label(hp)) : Via.direct(Transport.TCP, hp));
         Thread.ofVirtual().start(() -> {
             var s = new Socket();
             open.add(s);
             try {
                 Thread.sleep(delay);
-                if (finished) return;
+                if (finished) throw new IOException("not needed");
                 s.connect(new InetSocketAddress(hp.host(), hp.port()), 10_000);
                 s.setSoTimeout(60_000);
                 if (relay) {
@@ -56,8 +58,9 @@ final class Generation implements Closeable {
                     var ok = s.getInputStream().readNBytes(3);
                     if (!Arrays.equals(ok, ascii("ok\n"))) throw new IOException("relay refused");
                 }
-                handshake(s, (relay ? "relay " : "direct to ") + hp);
+                handshake(s, a);
             } catch (Exception e) {
+                race.failed(a, e);
                 quietly(s);
             }
         });
@@ -69,10 +72,12 @@ final class Generation implements Closeable {
                 var s = listener.accept();
                 open.add(s);
                 s.setSoTimeout(60_000);
+                var a = race.begin(Via.direct(Transport.TCP, (InetSocketAddress) s.getRemoteSocketAddress(), true));
                 Thread.ofVirtual().start(() -> {
                     try {
-                        handshake(s, "direct from " + s.getRemoteSocketAddress());
+                        handshake(s, a);
                     } catch (Exception e) {
+                        race.failed(a, e);
                         quietly(s);
                     }
                 });
@@ -82,7 +87,7 @@ final class Generation implements Closeable {
         }
     }
 
-    void handshake(Socket s, String description) throws Exception {
+    void handshake(Socket s, Attempt a) throws Exception {
         s.setTcpNoDelay(true);
         var in = new DataInputStream(s.getInputStream());
         var out = s.getOutputStream();
@@ -102,11 +107,15 @@ final class Generation implements Closeable {
             out.flush();
         }
         if (Rec.parse(Link.decrypt(noise, Link.readFrame(in))).type != Rec.KCM) throw new IOException("expected KCM");
-        var link = new Link(s, in, noise, description);
+        var link = new Link(s, in, noise, a.via());
         synchronized (this) {
-            if (finished) throw new IOException("another connection won");
+            if (finished) {
+                race.workedButLost(a);
+                throw new IOException("another connection won");
+            }
             if (leader) link.sendNow(Rec.kcm());
             finished = true;
+            race.won(a);
             open.remove(s);
         }
         s.setSoTimeout(0);
@@ -119,6 +128,7 @@ final class Generation implements Closeable {
         finished = true;
         for (var c : open) quietly(c);
         open.clear();
+        race.settle();
     }
 
     static void quietly(Closeable c) {

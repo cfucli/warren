@@ -62,7 +62,8 @@ final class SendFlow extends Flow {
                 throw new WormholeException("the receiver's SHA-256 " + theirSha + " differs from ours " + sha);
             pipe.close();
             report(Stage.DONE, size, size, pipe.description());
-            return new Result().file(path.toString()).bytes(size).connection(pipe.description());
+            return new Result().file(path.toString()).bytes(size).connection(pipe.description()).via(pipe.via())
+                .attempts(connector.race().summary());
         } finally {
             if (zip != null) Files.deleteIfExists(zip);
         }

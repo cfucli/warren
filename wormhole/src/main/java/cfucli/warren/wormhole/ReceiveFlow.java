@@ -75,7 +75,8 @@ final class ReceiveFlow extends Flow {
             if (directory) Zips.unzip(part, target);
             else Files.move(part, target);
             report(Stage.DONE, size, size, pipe.description());
-            return new Result().file(target.toString()).bytes(size).connection(pipe.description());
+            return new Result().file(target.toString()).bytes(size).connection(pipe.description()).via(pipe.via())
+                .attempts(connector.race().summary());
         } finally {
             Files.deleteIfExists(part);
         }

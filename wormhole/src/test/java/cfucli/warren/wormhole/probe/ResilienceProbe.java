@@ -36,6 +36,7 @@ public final class ResilienceProbe {
             send.await();
             print("RELAY-DROP done in " + (System.nanoTime() - t0) / 1_000_000 + " ms, cuts " + relay.cuts + ", via " + got.connection()
                 + ", sha256-equal=" + Probe.sha256(file).equals(Probe.sha256(got.path())));
+            print("ATTEMPTS " + got.attempts());
         }
     }
 

@@ -39,7 +39,7 @@ final class DilatedReceive {
         while (sc.read(Duration.ofSeconds(30)) != null) {}
         sc.close();
         for (int i = 0; i < 100 && !d.flushed(); i++) Thread.sleep(100);
-        return r.connection("dilated " + d.connection() + ", " + d.generations() + " connection(s)");
+        return r.via(d.via()).attempts(d.attempts()).connection("dilated " + d.connection() + ", " + d.generations() + " connection(s)");
     }
 
     Result file(Dilation d, Subchannel sc, Map<String, Object> offer) throws Exception {

@@ -4,7 +4,7 @@ import module java.base;
 import cfucli.warren.wormhole.WormholeException;
 import cfucli.warren.wormhole.crypto.SecretBox;
 import cfucli.warren.wormhole.session.Channel;
-import cfucli.warren.p2p.HostPort;
+import cfucli.warren.p2p.*;
 
 import static cfucli.warren.wormhole.json.Json.*;
 
@@ -28,6 +28,7 @@ public final class Dilation implements Closeable {
     final Map<String, BlockingQueue<Subchannel>> incoming = new ConcurrentHashMap<>();
     final CompletableFuture<Boolean> role = new CompletableFuture<>();
     final CompletableFuture<Void> firstConnection = new CompletableFuture<>();
+    final List<Race> races = new CopyOnWriteArrayList<>();
     Generation generation;
     Link link;
     int nextScid, generations;
@@ -93,6 +94,7 @@ public final class Dilation implements Closeable {
         if (stopped) return;
         generations++;
         generation = new Generation(this, leader(), direct);
+        races.add(generation.race);
         generation.start();
         if (generations > 1) notices.accept("dilation: connecting again (generation " + generations + ")");
     }
@@ -178,6 +180,15 @@ public final class Dilation implements Closeable {
     void forget(int scid) { subchannels.remove(scid); }
 
     public synchronized String connection() { return link == null ? null : link.description; }
+
+    public synchronized Via via() { return link == null ? null : link.via; }
+
+    /** Every connection tried, generation by generation, and what became of each. */
+    public String attempts() {
+        var out = new StringJoiner(" | ");
+        for (int i = 0; i < races.size(); i++) out.add("generation " + (i + 1) + ": " + races.get(i).summary());
+        return out.toString();
+    }
 
     public int generations() { return generations; }
 

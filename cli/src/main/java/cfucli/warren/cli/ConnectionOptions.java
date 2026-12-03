@@ -1,6 +1,6 @@
 package cfucli.warren.cli;
 
-import cfucli.warren.wormhole.WormholeConfig;
+import cfucli.warren.wormhole.*;
 import picocli.CommandLine.Option;
 
 /** Where to meet the peer and which connections to try; the defaults are the public magic-wormhole servers. */
@@ -19,6 +19,15 @@ public final class ConnectionOptions {
 
     @Option(names = "--no-dilation", description = "Use the classic protocol even when the peer can dilate.")
     boolean noDilation;
+
+    @Option(names = {"-v", "--verbose"}, description = "At the end, list every connection tried and what became of it.")
+    boolean verbose;
+
+    void report(String verb, Result r) {
+        System.err.println(verb + " " + ProgressLine.size(r.bytes() == null ? 0 : r.bytes()) + " in " + r.millis() + " ms via " + r.connection());
+        if (verbose && r.attempts() != null)
+            for (var a : r.attempts().split("; | \\| ")) System.err.println("  " + a);
+    }
 
     WormholeConfig config() {
         return new WormholeConfig().mailboxUrl(mailbox).transitRelay(relay)

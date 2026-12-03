@@ -3,6 +3,7 @@ package cfucli.warren.wormhole.transit;
 import module java.base;
 import cfucli.warren.wormhole.WormholeException;
 import cfucli.warren.wormhole.crypto.SecretBox;
+import cfucli.warren.p2p.Via;
 
 /** Encrypted records over the transit socket: length, counter nonce, secretbox. */
 public final class RecordPipe implements Closeable {
@@ -12,19 +13,21 @@ public final class RecordPipe implements Closeable {
     final DataInputStream in;
     final OutputStream out;
     final SecretBox writeBox, readBox;
-    final String description;
+    final Via via;
     long writeNonce, readNonce;
 
-    RecordPipe(Socket socket, InputStream in, TransitKeys keys, boolean sender, String description) throws IOException {
+    RecordPipe(Socket socket, InputStream in, TransitKeys keys, boolean sender, Via via) throws IOException {
         this.socket = socket;
         this.in = new DataInputStream(new BufferedInputStream(in, 1 << 16));
         this.out = new BufferedOutputStream(socket.getOutputStream(), 1 << 18);
         this.writeBox = new SecretBox(keys.recordKey(sender));
         this.readBox = new SecretBox(keys.recordKey(!sender));
-        this.description = description;
+        this.via = via;
     }
 
-    public String description() { return description; }
+    public String description() { return via.describe(); }
+
+    public Via via() { return via; }
 
     public void write(byte[] buf, int off, int len) throws IOException {
         var nonce = nonce(writeNonce++);

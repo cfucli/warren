@@ -22,7 +22,7 @@ public final class ReceiveCommand implements Callable<Integer> {
         var r = t.await();
         if (r.text() != null) System.out.println(r.text());
         else System.out.println(r.path().toAbsolutePath().normalize());
-        System.err.println("received " + ProgressLine.size(r.bytes() == null ? 0 : r.bytes()) + " in " + r.millis() + " ms via " + r.connection());
+        connection.report("received", r);
         return 0;
     }
 }

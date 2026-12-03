@@ -31,7 +31,7 @@ public final class SendCommand implements Callable<Integer> {
         System.out.println("On the other computer, run: warren receive " + t.code() + "   (or: wormhole receive " + t.code() + ")");
         Runtime.getRuntime().addShutdownHook(new Thread(t::cancel));
         var r = t.await();
-        System.err.println("sent " + ProgressLine.size(r.bytes() == null ? 0 : r.bytes()) + " in " + r.millis() + " ms via " + r.connection());
+        connection.report("sent", r);
         return 0;
     }
 }

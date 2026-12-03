@@ -1,6 +1,7 @@
 package cfucli.warren.wormhole.dilation;
 
 import module java.base;
+import cfucli.warren.p2p.Via;
 
 /**
  * One L2/L3 connection after the handshake: frames of a 4-byte big-endian length followed by one or more
@@ -11,15 +12,17 @@ final class Link implements Closeable {
     final DataInputStream in;
     final OutputStream out;
     final Noise noise;
+    final Via via;
     final String description;
     volatile boolean closed;
 
-    Link(Socket socket, InputStream in, Noise noise, String description) throws IOException {
+    Link(Socket socket, InputStream in, Noise noise, Via via) throws IOException {
         this.socket = socket;
         this.in = new DataInputStream(new BufferedInputStream(in, 1 << 17));
         this.out = new BufferedOutputStream(socket.getOutputStream(), 1 << 17);
         this.noise = noise;
-        this.description = description;
+        this.via = via;
+        this.description = via.describe();
     }
 
     static final Rec STOP = Rec.kcm();

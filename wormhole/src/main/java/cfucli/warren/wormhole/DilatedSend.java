@@ -29,7 +29,8 @@ final class DilatedSend {
         while (sc.read(Duration.ofSeconds(10)) != null) {}
         for (int i = 0; i < 100 && !d.flushed(); i++) Thread.sleep(100);
         flow.report(Stage.DONE, total, total, d.connection());
-        return new Result().file(path.toString()).bytes(total).connection("dilated " + d.connection() + ", " + d.generations() + " connection(s)");
+        return new Result().file(path.toString()).bytes(total).via(d.via()).attempts(d.attempts())
+            .connection("dilated " + d.connection() + ", " + d.generations() + " connection(s)");
     }
 
     long file(Dilation d, Subchannel sc) throws Exception {
