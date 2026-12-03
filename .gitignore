@@ -1,0 +1,19 @@
+target/
+*.jar
+*.part
+.idea/
+*.iml
+.vscode/
+
+# PRPs and conversation logs
+prp/
+.claude/
+CLAUDE.md
+
+# credentials
+settings.toml
+credentials.json
+*.key
+*.pem
+*.p12
+.env
