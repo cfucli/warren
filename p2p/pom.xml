@@ -13,4 +13,28 @@
     <artifactId>cfucli-warren-p2p</artifactId>
     <name>cfucli-warren-p2p</name>
     <description>Ways to reach a peer: addresses, port mapping, hole punching, QUIC and relays, and which path a connection took</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>tech.kwik</groupId>
+            <artifactId>kwik</artifactId>
+            <version>${kwik.version}</version>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
 </project>

@@ -44,6 +44,7 @@
         <bouncycastle.version>1.87</bouncycastle.version>
         <datahelper.version>2.0</datahelper.version>
         <picocli.version>4.7.7</picocli.version>
+        <kwik.version>0.12.4</kwik.version>
         <junit.version>5.11.4</junit.version>
     </properties>
 
