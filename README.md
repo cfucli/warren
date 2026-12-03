@@ -84,6 +84,11 @@ Both peers on the same machine, so "direct" is loopback-like and measures CPU, a
 - wormhole-william to cfucli-wormhole, 1 GiB: 33.2 s, of which 29 s data (about 35 MiB/s; the Go sender uses 16 KiB records). SHA-256 equal.
 - Text both ways, directories both ways, a wrong code (both ends report `WrongCodeException`), cancel mid-transfer (both ends stop, the `.part` file is removed): all as expected.
 
+Across the internet, against the official Python client (magic-wormhole 0.25.0 on a Google Colab runtime in a US datacenter, the other end on a home connection behind NAT):
+
+- Python to cfucli-wormhole, 20 MiB: 14.0 s (8 s data). The Colab side offered only its private address, so the transfer went through the relay after the 2 s delay. SHA-256 equal; the Python sender reported "Confirmation received".
+- The same file back, cfucli-wormhole to Python, 20 MiB: 33.3 s (17 s data, limited by the home upload), through the relay. The returned copy's SHA-256 equals the original's on the Colab side.
+
 The throughput ceiling is the pure-Java XSalsa20-Poly1305 of Bouncy Castle.
 
 ## Licence
