@@ -47,13 +47,13 @@ final class DilatedReceive {
         var size = num(offer, "bytes", -1);
         if (size < 0) return refuse(sc, "offer without a size");
         var p = new Partial(dir, name, size, num(offer, "timestamp", 0));
-        var offset = resume ? p.resumable() : 0;
-        if (dir.toFile().getUsableSpace() < size - offset) return refuse(sc, "not enough free disk space for " + size + " bytes");
         var b2 = blake2b();
+        var sha = sha256();
+        var offset = resume ? p.resumable(b2, sha) : 0;
+        if (offset == 0) b2 = blake2b();
+        if (dir.toFile().getUsableSpace() < size - offset) return refuse(sc, "not enough free disk space for " + size + " bytes");
         long start = 0;
         if (offset > 0) {
-            var sha = sha256();
-            hashPrefix(p.part, offset, b2, sha);
             send(sc, ACCEPT, obj("offset", offset, "prefix_sha256", sha.digest()));
             var from = read(sc, WAIT);
             if (from[0] != RESUME_FROM) throw new WormholeException("expected where to resume from, got kind " + from[0]);
@@ -61,9 +61,9 @@ final class DilatedReceive {
             if (start == 0) b2 = blake2b();
         } else send(sc, ACCEPT, obj());
         flow.report(Stage.TRANSFERRING, start, size, start > 0 ? "resuming at " + start + " bytes, via " + d.connection() : d.connection());
-        try (var ch = p.open(start)) {
+        try (p; var ch = p.open(start)) {
             receive(d, sc, ch, start, size, b2, p, 0, size);
-            p.checkpoint(ch);
+            p.finish();
         }
         verify(sc, size, finish(b2), p::discard);
         var target = p.complete(dir);
@@ -99,7 +99,6 @@ final class DilatedReceive {
 
     void receive(Dilation d, Subchannel sc, FileChannel ch, long start, long size, Blake2bDigest b2, Partial p, long before, long total)
             throws Exception {
-        long sinceCheckpoint = 0;
         for (long pos = start; pos < size; ) {
             var rec = read(sc, WAIT);
             if (rec[0] != DATA) throw new WormholeException("expected file data, got kind " + rec[0]);
@@ -108,12 +107,8 @@ final class DilatedReceive {
             var bb = ByteBuffer.wrap(rec, 1, n);
             while (bb.hasRemaining()) ch.write(bb);
             b2.update(rec, 1, n);
+            if (p != null) p.wrote(rec, 1, n);
             pos += n;
-            sinceCheckpoint += n;
-            if (p != null && sinceCheckpoint >= Partial.CHECKPOINT) {
-                p.checkpoint(ch);
-                sinceCheckpoint = 0;
-            }
             flow.report(Stage.TRANSFERRING, before + pos, total, d.connection());
         }
     }
