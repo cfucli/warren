@@ -6,7 +6,8 @@ import cfucli.warren.wormhole.*;
 /**
  * {@code relay-drop <file> <dir> <ms>...}: both ends go only through a local relay, which cuts every connection at
  * each given time; dilation must reconnect and finish. {@code resume <file> <dir> <ms>}: cancel a transfer after
- * {@code ms}, then send again with a new code; the receiver must continue from its partial file.
+ * {@code ms}, then send again with a new code; the receiver must continue from its partial file. {@code ws-relay <file> <dir>
+ * <ms>...}: the same as relay-drop through a WebSocket relay (relay-v2), as a Worker relay would be.
  */
 public final class ResilienceProbe {
     public static void main(String[] args) throws Exception {
@@ -15,9 +16,35 @@ public final class ResilienceProbe {
         switch (args[0]) {
             case "relay-drop" -> relayDrop(file, dir, Arrays.stream(args).skip(3).mapToLong(Long::parseLong).toArray());
             case "resume" -> resume(file, dir, Long.parseLong(args[3]));
+            case "ws-relay" -> wsRelay(file, dir, Arrays.stream(args).skip(3).mapToLong(Long::parseLong).toArray());
             default -> throw new IllegalArgumentException(args[0]);
         }
         System.exit(0);
+    }
+
+    static void wsRelay(Path file, Path dir, long[] cutsAt) throws Exception {
+        var relay = new WsRelay();
+        relay.start();
+        Thread.sleep(300);
+        try {
+            var cfg = new WormholeConfig().direct(false).quic(false).transitRelay("").wsRelay(relay.url());
+            var w = new Wormhole(cfg);
+            var t0 = System.nanoTime();
+            var send = w.send(file, p -> {});
+            var recv = w.receive(send.code(), dir, ResilienceProbe::print);
+            for (int i = 0; i < cutsAt.length; i++) {
+                Thread.sleep(Math.max(0, cutsAt[i] - (System.nanoTime() - t0) / 1_000_000));
+                print("CUT every websocket (" + (i + 1) + ")");
+                for (var c : relay.getConnections()) c.close();
+            }
+            var got = recv.await();
+            send.await();
+            print("WS-RELAY done in " + (System.nanoTime() - t0) / 1_000_000 + " ms, relayed " + (relay.relayed.get() >> 20) + " MiB, via "
+                + got.connection() + ", sha256-equal=" + Probe.sha256(file).equals(Probe.sha256(got.path())));
+            print("ATTEMPTS " + got.attempts());
+        } finally {
+            relay.stop(1000);
+        }
     }
 
     static void relayDrop(Path file, Path dir, long[] cutsAt) throws Exception {

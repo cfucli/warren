@@ -26,7 +26,7 @@ final class Generation implements Closeable {
         this.owner = owner;
         this.leader = leader;
         this.tcp = new GenerationTcp(this, listen);
-        this.quic = owner.quicWithPeer ? new GenerationQuic(this) : null;
+        this.quic = owner.paths.quicWithPeer ? new GenerationQuic(this) : null;
     }
 
     void start() {
@@ -36,7 +36,7 @@ final class Generation implements Closeable {
 
     void addHints(List<?> hints) {
         tcp.addHints(hints);
-        if (quic != null) quic.peer(QuicHints.parse(hints), owner.direct && tcp.peerOffersDirect);
+        if (quic != null) quic.peer(QuicHints.parse(hints), owner.paths.direct && tcp.peerOffersDirect);
     }
 
     /** Whether an attempt of this kind is still worth making: before a winner, or a non-relay one while upgrading. */
@@ -74,7 +74,7 @@ final class Generation implements Closeable {
             if (upgrade) race.upgraded(a);
             else race.won(a);
             finished = true;
-            upgrading = !upgrade && relay && owner.upgradeWithPeer;
+            upgrading = !upgrade && relay && owner.paths.upgradeWithPeer;
             open.remove(pipe);
         }
         done.complete(null);

@@ -126,8 +126,9 @@ abstract class Flow {
     Dilation dilate() throws IOException, InterruptedException {
         report(Stage.CONNECTING, 0, 0, "dilating");
         var d = transfer.track(new Dilation(channel, ourRelay(), cfg.direct(), Duration.ofMillis(cfg.relayDelayMillis()), this::note));
-        if (cfg.quic()) d.quic(stunServers(), Duration.ofMillis(cfg.quicDelayMillis()), Duration.ofMillis(cfg.quicRelayDelayMillis())).udpSockets(udpSockets);
-        d.portMapping(cfg.portMapping());
+        if (cfg.quic()) d.paths().quic(stunServers(), Duration.ofMillis(cfg.quicDelayMillis()), Duration.ofMillis(cfg.quicRelayDelayMillis())).udpSockets(udpSockets);
+        d.paths().portMapping(cfg.portMapping());
+        if (cfg.relay() && cfg.wsRelay() != null && !cfg.wsRelay().isBlank()) d.paths().wsRelays(List.of(URI.create(cfg.wsRelay())));
         d.start().awaitConnected(Duration.ofSeconds(cfg.connectTimeoutSeconds()));
         return d;
     }

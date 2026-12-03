@@ -32,6 +32,11 @@ public final class Via extends Via_A {
         return direct(transport, a, false);
     }
 
+    /** A relay reached by URL (a WebSocket relay): the remote is the URL. */
+    public static Via relay(Transport transport, URI url, String label) {
+        return new Via().transport(transport).route(Route.RELAY).remote(url.toString()).ipv6(false).inbound(false).relay(label);
+    }
+
     public static Via relay(Transport transport, HostPort relay, String label) {
         return new Via().transport(transport).route(Route.RELAY).remote(relay.toString())
             .ipv6(relay.host().contains(":")).inbound(false).relay(label);

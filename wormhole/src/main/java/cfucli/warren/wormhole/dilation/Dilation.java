@@ -19,9 +19,6 @@ public final class Dilation implements Closeable {
     final Channel channel;
     final byte[] key;
     final String side = HexFormat.of().formatHex(SecretBox.random(8));
-    final HostPort relay;
-    final boolean direct;
-    final Duration relayDelay;
     final Consumer<String> notices;
     final Streams streams = new Streams();
     final Map<Integer, Subchannel> subchannels = new ConcurrentHashMap<>();
@@ -29,11 +26,7 @@ public final class Dilation implements Closeable {
     final CompletableFuture<Boolean> role = new CompletableFuture<>();
     final CompletableFuture<Void> firstConnection = new CompletableFuture<>();
     final List<Race> races = new CopyOnWriteArrayList<>();
-    List<HostPort> stun = List.of();
-    Duration quicDelay = Duration.ZERO, quicRelayDelay;
-    UdpSockets udpSockets = UdpSockets.SYSTEM;
-    PortMapper mapper;
-    boolean quic, quicWithPeer, upgradeWithPeer;
+    final DilationPaths paths = new DilationPaths();
     Generation generation, upgrader;
     Link link, last;
     int nextScid, generations;
@@ -43,40 +36,15 @@ public final class Dilation implements Closeable {
     public Dilation(Channel channel, HostPort relay, boolean direct, Duration relayDelay, Consumer<String> notices) {
         this.channel = channel;
         this.key = channel.deriveKey("dilation-v1");
-        this.relay = relay;
-        this.direct = direct;
-        this.relayDelay = relayDelay;
+        paths.relay(relay, relayDelay).direct(direct);
         this.notices = notices == null ? n -> {} : notices;
     }
 
-    /** Also try QUIC with hole punching, when the peer offers it too ({@code warren-quic-v1}); after {@code delay} when TCP direct is possible. */
-    public Dilation quic(List<HostPort> stunServers, Duration delay, Duration relayDelay) {
-        quic = true;
-        stun = stunServers;
-        quicDelay = delay;
-        quicRelayDelay = relayDelay;
-        return this;
-    }
-
-    /** When both ends punch QUIC, the relay may wait a little longer: it is the last resort. */
-    Duration relayDelay() { return quicWithPeer && quicRelayDelay != null ? quicRelayDelay : relayDelay; }
-
-    /** Ask the router (PCP, NAT-PMP, UPnP) to open our listener ports; mappings are removed on close. */
-    public Dilation portMapping(boolean on) {
-        mapper = on ? new PortMapper() : null;
-        return this;
-    }
-
-    /** Where QUIC's UDP sockets come from (a simulated NAT in tests). */
-    public Dilation udpSockets(UdpSockets sockets) {
-        udpSockets = sockets;
-        return this;
-    }
+    /** How to reach the peer; set before {@link #start}. */
+    public DilationPaths paths() { return paths; }
 
     public Dilation start() throws WormholeException, InterruptedException {
-        var peer = channel.peerVersions();
-        quicWithPeer = quic && Abilities.offered(peer, QuicHints.TYPE);
-        upgradeWithPeer = Abilities.offered(peer, Abilities.UPGRADE);
+        paths.peer(channel.peerVersions());
         channel.sendDilate(obj("type", "please", "side", side, "use-version", Abilities.VERSIONS.getFirst()));
         Thread.ofVirtual().name("dilation control").start(this::controlLoop);
         return this;
@@ -98,7 +66,7 @@ public final class Dilation implements Closeable {
         if (stopped) return;
         if (upgrader != null) { upgrader.close(); upgrader = null; }
         generations++;
-        generation = new Generation(this, leader(), direct);
+        generation = new Generation(this, leader(), paths.direct);
         races.add(generation.race);
         generation.start();
         if (generations > 1) notices.accept("dilation: connecting again (generation " + generations + ")");
@@ -193,6 +161,6 @@ public final class Dilation implements Closeable {
         if (link != null) link.close();
         if (generation != null) generation.close();
         if (upgrader != null) upgrader.close();
-        if (mapper != null) mapper.close();
+        paths.close();
     }
 }

@@ -20,4 +20,5 @@ public final class WormholeConfig extends WormholeConfig_A {
     Integer quicDelayMillis = 500;
     Integer quicRelayDelayMillis = 3000;
     Boolean portMapping = true;
+    String wsRelay;
 }

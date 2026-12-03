@@ -11,6 +11,7 @@ final class GenerationTcp {
     final Generation g;
     final ServerSocket listener;
     final Set<HostPort> dialled = ConcurrentHashMap.newKeySet();
+    final Set<URI> dialledWs = ConcurrentHashMap.newKeySet();
     volatile boolean peerOffersDirect;
     volatile PortMapping mapped;
 
@@ -23,14 +24,19 @@ final class GenerationTcp {
     /** Publishes our hints and starts accepting; our own relay is dialled after the relay delay. */
     void start() {
         if (listener != null) Thread.ofVirtual().start(this::acceptLoop);
-        g.owner.sendHints(Hints.hintList(listener == null ? 0 : listener.getLocalPort(), g.owner.relay));
-        if (g.owner.relay != null) dial(g.owner.relay, true, g.owner.relayDelay());
-        if (listener != null && g.owner.mapper != null) Thread.ofVirtual().start(this::mapListener);
+        g.owner.sendHints(Hints.hintList(listener == null ? 0 : listener.getLocalPort(), g.owner.paths.relay, g.owner.paths.wsRelays));
+        var delay = relayDelay();
+        if (g.owner.paths.relay != null) dial(g.owner.paths.relay, true, delay);
+        for (var u : g.owner.paths.wsRelays) dialWs(u, delay);
+        if (listener != null && g.owner.paths.mapper != null) Thread.ofVirtual().start(this::mapListener);
     }
+
+    /** Relays wait for the other ways in, unless there are none. */
+    Duration relayDelay() { return g.owner.paths.direct || g.quic != null ? g.owner.paths.relayDelay() : Duration.ZERO; }
 
     /** A port opened on the router for our listener is one more direct hint, usable by any magic-wormhole peer. */
     void mapListener() {
-        var m = g.owner.mapper.map(true, listener.getLocalPort(), 3600);
+        var m = g.owner.paths.mapper.map(true, listener.getLocalPort(), 3600);
         if (m == null || g.closed) return;
         mapped = m;
         g.owner.notices.accept("port mapped: " + m.describe());
@@ -48,9 +54,36 @@ final class GenerationTcp {
         var theirs = new Hints();
         theirs.addHintList(hints);
         if (!theirs.direct.isEmpty()) peerOffersDirect = true;
-        if (g.owner.direct) for (var hp : theirs.direct) dial(hp, false, Duration.ZERO);
-        var delay = g.owner.direct || g.quic != null ? g.owner.relayDelay() : Duration.ZERO;
+        if (g.owner.paths.direct) for (var hp : theirs.direct) dial(hp, false, Duration.ZERO);
+        var delay = relayDelay();
         for (var hp : theirs.relays) dial(hp, true, delay);
+        for (var u : theirs.wsRelays) dialWs(u, delay);
+    }
+
+    /** A WebSocket relay (relay-v2): the same relay handshake, carried in binary messages. */
+    void dialWs(URI url, Duration delay) {
+        if (!g.wanted(true) || !dialledWs.add(url)) return;
+        var a = g.race.begin(Via.relay(Transport.WEBSOCKET, url, Relays.label(url)));
+        Thread.ofVirtual().start(() -> {
+            Pipe pipe = null;
+            try {
+                Thread.sleep(delay);
+                if (!g.wanted(true)) throw new IOException("not needed");
+                pipe = WsPipe.connect(url, a.via(), Duration.ofSeconds(10));
+                g.open.add(pipe);
+                var ok = new CompletableFuture<Void>();
+                pipe.closeUnlessDone(ok, Duration.ofSeconds(60));
+                pipe.out().write(new TransitKeys(g.owner.key).relayHandshakeBytes(g.owner.side));
+                pipe.out().flush();
+                if (!Arrays.equals(pipe.in().readNBytes(3), Generation.ascii("ok\n"))) throw new IOException("relay refused");
+                ok.complete(null);
+                g.open.remove(pipe);
+                g.handshake(pipe, a);
+            } catch (Exception e) {
+                g.race.failed(a, e);
+                if (pipe != null) pipe.close();
+            }
+        });
     }
 
     void dial(HostPort hp, boolean relay, Duration delay) {
