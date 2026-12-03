@@ -78,37 +78,7 @@ public final class Mailbox implements AutoCloseable {
         if (s != socket || closing.get()) return;
         if (mailbox == null || reconnectFor.isZero()) { fail("mailbox " + why); return; }
         notices.accept("mailbox connection lost (" + why + "), reconnecting");
-        Thread.ofVirtual().start(() -> reconnect(why));
-    }
-
-    void reconnect(String why) {
-        var deadline = System.nanoTime() + reconnectFor.toNanos();
-        long delay = 1000;
-        for (int attempt = 1; !closing.get(); attempt++) {
-            if (System.nanoTime() > deadline) {
-                fail("lost the mailbox server (" + why + ") and could not reconnect within " + reconnectFor.toSeconds() + " s");
-                return;
-            }
-            try {
-                Thread.sleep(delay);
-                var s = handshake();
-                if (nameplate != null && !released) {
-                    sendOn(s, obj("type", "claim", "nameplate", nameplate));
-                    reply("claimed");
-                }
-                synchronized (this) {
-                    sendOn(s, obj("type", "open", "mailbox", mailbox));
-                    for (var e : List.copyOf(unconfirmed.entrySet())) sendOn(s, obj("type", "add", "phase", e.getKey(), "body", e.getValue()));
-                    socket = s;
-                }
-                notices.accept("mailbox reconnected after " + attempt + " attempt(s)");
-                return;
-            } catch (InterruptedException e) {
-                return;
-            } catch (WormholeException e) {
-                delay = Math.min(delay * 3 / 2, 60_000);
-            }
-        }
+        Thread.ofVirtual().start(() -> Reconnector.run(this, why));
     }
 
     void fail(String why) {
