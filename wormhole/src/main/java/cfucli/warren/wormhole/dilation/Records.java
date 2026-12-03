@@ -38,7 +38,7 @@ final class Records {
             while (true) dispatch(d, l, l.read());
         } catch (Exception e) {
             l.close();
-            d.lost(l);
+            Control.lost(d, l);
         }
     }
 
@@ -48,7 +48,7 @@ final class Records {
                 Thread.sleep(Dilation.PING_EVERY);
                 if (System.currentTimeMillis() - l.lastHeard > 2 * Dilation.PING_EVERY) {
                     l.close();
-                    d.lost(l);
+                    Control.lost(d, l);
                     return;
                 }
                 l.send(Rec.ping(SecretBox.random(4)));

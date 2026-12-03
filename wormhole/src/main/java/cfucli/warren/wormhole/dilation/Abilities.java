@@ -11,8 +11,10 @@ public final class Abilities {
     private Abilities() {}
 
     /** What goes into our {@code version} message so the peer knows we can dilate. */
-    public static Map<String, Object> versionFields() {
-        return obj("can-dilate", VERSIONS, "dilation-abilities", List.of(obj("type", "direct-tcp-v1"), obj("type", "relay-v1")));
+    public static Map<String, Object> versionFields(boolean quic) {
+        var abilities = new ArrayList<Object>(List.of(obj("type", "direct-tcp-v1"), obj("type", "relay-v1")));
+        if (quic) abilities.add(obj("type", QuicHints.TYPE));
+        return obj("can-dilate", VERSIONS, "dilation-abilities", abilities);
     }
 
     public static boolean supported(Map<String, Object> peerVersions) {

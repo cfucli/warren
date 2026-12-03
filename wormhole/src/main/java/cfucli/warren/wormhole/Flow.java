@@ -16,6 +16,7 @@ abstract class Flow {
 
     final WormholeConfig cfg;
     final Consumer<Progress> listener;
+    UdpSockets udpSockets = UdpSockets.SYSTEM;
     final long started = System.nanoTime();
     Transfer transfer;
     Mailbox mailbox;
@@ -78,6 +79,11 @@ abstract class Flow {
         return transfer.track(new Connector(channel.deriveKey(cfg.appId() + "/transit-key"), sender, cfg.direct()));
     }
 
+    List<HostPort> stunServers() {
+        var s = cfg.stunServers();
+        return s == null || s.isBlank() ? List.of() : Arrays.stream(s.split("[,\\s]+")).filter(x -> !x.isBlank()).map(HostPort::parse).toList();
+    }
+
     HostPort ourRelay() {
         return cfg.relay() && cfg.transitRelay() != null && !cfg.transitRelay().isBlank() ? HostPort.parse(cfg.transitRelay()) : null;
     }
@@ -107,7 +113,7 @@ abstract class Flow {
 
     Map<String, Object> ourVersions() {
         if (!cfg.dilation() || mode() == null) return obj("app_versions", obj());
-        var v = new LinkedHashMap<String, Object>(Abilities.versionFields());
+        var v = new LinkedHashMap<String, Object>(Abilities.versionFields(cfg.quic()));
         v.put("app_versions", V2.versions(mode()));
         return v;
     }
@@ -120,6 +126,7 @@ abstract class Flow {
     Dilation dilate() throws IOException, InterruptedException {
         report(Stage.CONNECTING, 0, 0, "dilating");
         var d = transfer.track(new Dilation(channel, ourRelay(), cfg.direct(), Duration.ofMillis(cfg.relayDelayMillis()), this::note));
+        if (cfg.quic()) d.quic(stunServers(), Duration.ofMillis(cfg.quicDelayMillis())).udpSockets(udpSockets);
         d.start().awaitConnected(Duration.ofSeconds(cfg.connectTimeoutSeconds()));
         return d;
     }

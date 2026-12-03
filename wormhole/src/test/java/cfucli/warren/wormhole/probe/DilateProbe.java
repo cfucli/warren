@@ -30,7 +30,7 @@ public final class DilateProbe {
             code = np + "-" + Codes.words(2);
             log("CODE " + code);
         } else mailbox.claimAndOpen(Codes.nameplate(code));
-        var versions = new LinkedHashMap<>(Abilities.versionFields());
+        var versions = new LinkedHashMap<>(Abilities.versionFields(false));
         versions.put("app_versions", obj());
         var channel = new Channel(mailbox, APPID, versions);
         channel.startPake(code);

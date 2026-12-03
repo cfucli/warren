@@ -1,14 +1,14 @@
 package cfucli.warren.wormhole.dilation;
 
 import module java.base;
-import cfucli.warren.p2p.Via;
+import cfucli.warren.p2p.*;
 
 /**
  * One L2/L3 connection after the handshake: frames of a 4-byte big-endian length followed by one or more
  * Noise transport messages (plaintext split at 65519 bytes, ciphertext at 65535), each frame one record.
  */
 final class Link implements Closeable {
-    final Socket socket;
+    final Pipe pipe;
     final DataInputStream in;
     final OutputStream out;
     final Noise noise;
@@ -16,12 +16,12 @@ final class Link implements Closeable {
     final String description;
     volatile boolean closed;
 
-    Link(Socket socket, InputStream in, Noise noise, Via via) throws IOException {
-        this.socket = socket;
+    Link(Pipe pipe, InputStream in, Noise noise) {
+        this.pipe = pipe;
         this.in = new DataInputStream(new BufferedInputStream(in, 1 << 17));
-        this.out = new BufferedOutputStream(socket.getOutputStream(), 1 << 17);
+        this.out = new BufferedOutputStream(pipe.out(), 1 << 17);
         this.noise = noise;
-        this.via = via;
+        this.via = pipe.via();
         this.description = via.describe();
     }
 
@@ -109,6 +109,6 @@ final class Link implements Closeable {
     public void close() {
         closed = true;
         outbox.add(STOP);
-        try { socket.close(); } catch (IOException ignored) {}
+        pipe.close();
     }
 }

@@ -20,6 +20,9 @@ public final class ConnectionOptions {
     @Option(names = "--no-dilation", description = "Use the classic protocol even when the peer can dilate.")
     boolean noDilation;
 
+    @Option(names = "--no-quic", description = "Do not try QUIC with hole punching (used only when both ends are warren).")
+    boolean noQuic;
+
     @Option(names = {"-v", "--verbose"}, description = "At the end, list every connection tried and what became of it.")
     boolean verbose;
 
@@ -31,6 +34,6 @@ public final class ConnectionOptions {
 
     WormholeConfig config() {
         return new WormholeConfig().mailboxUrl(mailbox).transitRelay(relay)
-            .direct(!noDirect).relay(!noRelay).dilation(!noDilation);
+            .direct(!noDirect).relay(!noRelay).dilation(!noDilation).quic(!noQuic);
     }
 }

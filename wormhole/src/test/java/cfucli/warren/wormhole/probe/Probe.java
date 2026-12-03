@@ -12,7 +12,9 @@ public final class Probe {
         if (args.length == 0) { usage(); return; }
         var opts = new ArrayList<>(List.of(args));
         var cfg = new WormholeConfig();
-        if (opts.remove("--relay-only")) cfg.direct(false);
+        if (opts.remove("--relay-only")) cfg.direct(false).quic(false);
+        if (opts.remove("--no-quic")) cfg.quic(false);
+        if (opts.remove("--quic-only")) cfg.direct(false).relay(false);
         if (opts.remove("--direct-only")) cfg.relay(false);
         var codeFile = option(opts, "--code-file");
         var mailboxUrl = option(opts, "--mailbox");
@@ -44,7 +46,7 @@ public final class Probe {
         System.out.println(String.join("\n",
             "send <file|dir> [--code-file f]   receive <code> <dir>   send-text <text>",
             "self <file> <dir>   gen <file> <MiB>   sha256 <file>",
-            "options: --relay-only (no direct hints)  --direct-only (no relay)"));
+            "options: --relay-only (no direct hints, no QUIC)  --direct-only (no relay)  --no-quic  --quic-only"));
     }
 
     static String option(List<String> opts, String name) {

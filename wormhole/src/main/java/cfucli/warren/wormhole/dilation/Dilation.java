@@ -29,6 +29,10 @@ public final class Dilation implements Closeable {
     final CompletableFuture<Boolean> role = new CompletableFuture<>();
     final CompletableFuture<Void> firstConnection = new CompletableFuture<>();
     final List<Race> races = new CopyOnWriteArrayList<>();
+    List<HostPort> stun = List.of();
+    Duration quicDelay = Duration.ZERO;
+    UdpSockets udpSockets = UdpSockets.SYSTEM;
+    boolean quic, quicWithPeer;
     Generation generation;
     Link link;
     int nextScid, generations;
@@ -44,7 +48,22 @@ public final class Dilation implements Closeable {
         this.notices = notices == null ? n -> {} : notices;
     }
 
-    public Dilation start() throws WormholeException {
+    /** Also try QUIC with hole punching, when the peer offers it too ({@code warren-quic-v1}); after {@code delay} when TCP direct is possible. */
+    public Dilation quic(List<HostPort> stunServers, Duration delay) {
+        quic = true;
+        stun = stunServers;
+        quicDelay = delay;
+        return this;
+    }
+
+    /** Where QUIC's UDP sockets come from (a simulated NAT in tests). */
+    public Dilation udpSockets(UdpSockets sockets) {
+        udpSockets = sockets;
+        return this;
+    }
+
+    public Dilation start() throws WormholeException, InterruptedException {
+        quicWithPeer = quic && QuicHints.offeredBy(channel.peerVersions());
         channel.sendDilate(obj("type", "please", "side", side, "use-version", Abilities.VERSIONS.getFirst()));
         Thread.ofVirtual().name("dilation control").start(this::controlLoop);
         return this;
@@ -52,39 +71,11 @@ public final class Dilation implements Closeable {
 
     void controlLoop() {
         try {
-            while (!stopped) handle(channel.receiveDilate());
+            while (!stopped) Control.handle(this, channel.receiveDilate());
         } catch (Exception e) {
             if (!stopped) notices.accept("dilation control stopped: " + e.getMessage());
             role.completeExceptionally(e);
             firstConnection.completeExceptionally(e);
-        }
-    }
-
-    synchronized void handle(Map<String, Object> m) throws IOException {
-        switch (String.valueOf(m.get("type"))) {
-            case "please" -> {
-                if (role.isDone()) return;
-                var theirs = str(m, "side");
-                if (side.equals(theirs)) throw new WormholeException("dilation: both sides chose the same side (reflection?)");
-                var leader = side.compareTo(theirs) > 0;
-                nextScid = leader ? 1 : 2;
-                role.complete(leader);
-                newGeneration();
-            }
-            case "connection-hints" -> { if (generation != null) generation.addHints(list(m, "hints")); }
-            case "reconnect" -> {
-                if (leader()) return;
-                if (link != null) { var l = link; link = null; streams.use(null); l.close(); }
-                if (generation != null) generation.close();
-                channel.sendDilate(obj("type", "reconnecting"));
-                newGeneration();
-            }
-            case "reconnecting" -> {
-                if (!leader() || !awaitingReconnecting) return;
-                awaitingReconnecting = false;
-                newGeneration();
-            }
-            default -> {}
         }
     }
 
@@ -111,27 +102,12 @@ public final class Dilation implements Closeable {
         if (g != generation || stopped) { l.close(); return; }
         generation = null;
         link = l;
-        l.start(this::lost);
+        l.start(x -> Control.lost(this, x));
         streams.use(l);
         Thread.ofPlatform().daemon().name("dilation reader").start(() -> Records.readLoop(this, l));
         if (leader()) Thread.ofVirtual().name("dilation keepalive").start(() -> Records.keepAlive(this, l));
         firstConnection.complete(null);
         notices.accept("dilated: " + l.description + (leader() ? " (leader)" : " (follower)"));
-    }
-
-    synchronized void lost(Link l) {
-        if (l != link) return;
-        link = null;
-        streams.use(null);
-        if (stopped) return;
-        notices.accept("dilation: connection lost (" + l.description + ")");
-        if (!leader()) return;
-        awaitingReconnecting = true;
-        try {
-            channel.sendDilate(obj("type", "reconnect"));
-        } catch (WormholeException e) {
-            notices.accept("dilation: could not ask for a reconnect: " + e.getMessage());
-        }
     }
 
     /** Opens a subchannel for the named subprotocol; the peer must {@link #accept} the same name. */

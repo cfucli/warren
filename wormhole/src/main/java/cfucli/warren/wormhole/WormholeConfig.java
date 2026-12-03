@@ -15,4 +15,7 @@ public final class WormholeConfig extends WormholeConfig_A {
     Integer connectTimeoutSeconds = 120;
     Integer mailboxReconnectSeconds = 600;
     Boolean dilation = true;
+    Boolean quic = true;
+    String stunServers = "stun.cloudflare.com:3478,stun.l.google.com:19302";
+    Integer quicDelayMillis = 500;
 }
