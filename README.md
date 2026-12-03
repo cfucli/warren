@@ -6,11 +6,11 @@ At its core is a [magic-wormhole](https://github.com/magic-wormhole/magic-wormho
 
 warren is an independent implementation with extensions. It is not the official magic-wormhole project and is not endorsed by it; the extensions are used only when both ends are warren, so an official client always sees standard magic-wormhole.
 
-Java 25. Dependencies: Bouncy Castle (`bcprov-jdk18on`: XSalsa20, Poly1305, X25519, BLAKE2), DataHelper (`@Data` for the small result types), and picocli for the command line. No native code.
+Java 25. Dependencies: Bouncy Castle (`bcprov-jdk18on`: XSalsa20, Poly1305, X25519, BLAKE2), DataHelper (`@Data` for the small result types), Kwik (`tech.kwik:kwik` 0.12.4, QUIC, LGPL-3.0, unmodified, in its own jar) and picocli for the command line. No native code.
 
 ## Modules
 
-- `cfucli-warren-p2p` (package `cfucli.warren.p2p`): ways to reach a peer, with no knowledge of magic-wormhole: addresses, and (in progress) port mapping, hole punching, QUIC and relays, and which path a connection took.
+- `cfucli-warren-p2p` (package `cfucli.warren.p2p`): ways to reach a peer, with no knowledge of magic-wormhole: local addresses, STUN, QUIC (Kwik) with hole punching, port mapping (PCP, NAT-PMP, UPnP), WebSocket pipes for relays, and the record of which path each connection took.
 - `cfucli-warren-wormhole` (package `cfucli.warren.wormhole`): the mailbox, SPAKE2, classic transit, dilation, the dilated file transfer and resume.
 - `cfucli-warren-cli` (package `cfucli.warren.cli`): `warren send` and `warren receive`.
 
@@ -50,7 +50,8 @@ Result r = in.await();                               // r.path() is the file, or
 - `Transfer.cancel()` stops a running transfer on both ends; `Transfer.future()` for async use.
 - `Progress`: `stage` (WAITING_FOR_PEER, KEY_ESTABLISHED, CONNECTING, TRANSFERRING, VERIFYING, DONE), `done`, `total`, `detail` (the connection in use, the verifier, reconnects, "resuming at N bytes").
 - `WrongCodeException` when the peer's messages do not decrypt (mistyped code, or someone guessing).
-- `WormholeConfig`: `mailboxUrl` (default `wss://relay.magic-wormhole.io/v1`, the Python client's default since 0.25; `ws://relay.magic-wormhole.io:4000/v1`, which Go and Rust use, is the same mailbox), `transitRelay` (default `tcp:transit.magic-wormhole.io:4001`), `appId` (default `lothar.com/wormhole/text-or-file-xfer`, the one the official clients use), `codeWords`, `direct` / `relay` (switch either connection kind off), `relayDelayMillis`, `connectTimeoutSeconds`, `mailboxReconnectSeconds` (default 600; 0 turns reconnecting off), `dilation` (default on).
+- `WormholeConfig`: `mailboxUrl` (default `wss://relay.magic-wormhole.io/v1`, the Python client's default since 0.25; `ws://relay.magic-wormhole.io:4000/v1`, which Go and Rust use, is the same mailbox), `transitRelay` (default `tcp:transit.magic-wormhole.io:4001`), `appId` (default `lothar.com/wormhole/text-or-file-xfer`, the one the official clients use), `codeWords`, `direct` / `relay` (switch either connection kind off), `relayDelayMillis`, `connectTimeoutSeconds`, `mailboxReconnectSeconds` (default 600; 0 turns reconnecting off), `dilation` (default on), `quic` (default on: QUIC with hole punching between two warren ends), `stunServers` (default `stun.cloudflare.com:3478,stun.l.google.com:19302`), `quicDelayMillis` (default 500: how long QUIC waits when direct TCP is also possible), `quicRelayDelayMillis` (default 3000: the relay's wait when both ends punch), `portMapping` (default on: UPnP, NAT-PMP, PCP), `wsRelay` (a `ws://` or `wss://` transit relay, relay-v2).
+- `Result`: besides the file or text, `connection` (how the last connection was made, in words), `route` and `transport`, and `attempts` (every connection tried in every generation and what became of it).
 
 Files of any size stream through a fixed buffer; nothing holds a whole file in memory (the 1 GiB runs below used `-Xmx64m`).
 
@@ -68,9 +69,23 @@ Both ends say in their `version` message what they can do. If both offer dilatio
 - **Dilated file transfer ("transfer-v2")**, after the draft in [magic-wormhole-protocols PR 23](https://github.com/magic-wormhole/magic-wormhole-protocols/pull/23): one subchannel per offer, msgpack messages with a kind byte (FileOffer, DirectoryOffer, OfferAccept, OfferReject, data, FileAcknowledge), data records of at most 65,510 bytes, a 32-byte BLAKE2b of each file acknowledged by both sides. Directories are sent file by file, not as a zip. No other client implements this draft yet, so it is used only between two ends of this library.
 - **Resume after a restart** (our feature `resume-v1`, declared through the draft's `features` mechanism, following what Syncthing does with its temporary files): the receiver writes `~warren~<name>.part` beside the destination, `~warren~<name>.part.json` with the file's name, size and timestamp, and `~warren~<name>.part.hashes`, the SHA-256 of every completed 1 MiB chunk. When the same file is offered again, under a new code, the receiver rehashes the part file and trusts every chunk from the start that still matches (as a BitTorrent client rechecks its pieces: a killed process loses at most the chunk in progress, a torn write after a power cut is caught), then answers with that length and the SHA-256 of the prefix; the sender compares it with its own file and continues from there (kind 7, ResumeFrom), or from the start if anything differs. The whole-file BLAKE2b still covers every byte.
 
+## How two warren ends reach each other
+
+Every way in is tried at once, as Syncthing does, and the first to complete dilation's handshake wins; each attempt is recorded (`Result.attempts`, the CLI's `-v`) as won, upgraded, worked but lost, failed with the reason, or abandoned, with its time and its route: LAN, DIRECT (a public IPv4 or IPv6 address), MAPPED (a port opened on the router), PUNCHED, or RELAY.
+
+- **Direct TCP** to every address of the other machine, IPv4 and IPv6, both directions.
+- **Port mapping** on the router, by PCP, NAT-PMP or UPnP IGD, for the TCP listener (one more `direct-tcp-v1` hint, usable by any magic-wormhole peer) and for the QUIC server port. Mappings are removed when the connection ends.
+- **QUIC with hole punching** (Kwik 0.12.4, LGPL-3.0, used unmodified), only when both ends list `warren-quic-v1` in `dilation-abilities`. Candidates go out of band, as ICE does, in `connection-hints` of type `warren-quic-v1`: each end opens a QUIC server port and a client port, learns both through public STUN servers (two of them also tell whether the NAT maps per destination), and then dials the other's servers while sending STUN binding requests to the other's clients, so both directions are tried at once. The QUIC stream is only a pipe: dilation's own Noise handshake runs inside it and authenticates the peer, so the QUIC certificate is a throwaway self-signed one. QUIC waits 500 ms when direct TCP is possible too, because TCP is several times faster here. The in-band frames of draft-seemann-quic-nat-traversal are not used: they move a QUIC connection that already runs through a UDP relay, and our relays carry TCP and WebSockets.
+- **Relays** last: the TCP transit relay (relay-v1) and WebSocket relays (relay-v2, as a Cloudflare Worker can serve them), after 2 s, or 3 s when both ends punch, or at once when nothing else is possible.
+- **Better path**: when a relay wins and the peer lists `warren-upgrade-v1`, the other attempts carry on for 30 s; the first to complete replaces the relay in the middle of a transfer (the Leader's KCM on it is the signal; unacknowledged records are sent again, duplicates dropped by sequence number).
+
+Official clients see none of the extensions: unknown ability and hint types are ignored by them.
+
 ## What it does not
 
-- Tor and onion hints, relay-v2 (WebSocket relays), UPnP, UDP hole punching. Tor hides the two addresses from each other and from the servers, but needs a Tor daemon and is far slower; relay-v2 exists for browsers, which cannot open TCP sockets; UPnP and QUIC/uTP hole punching are what Syncthing and BitTorrent add for NAT traversal, at a cost that only pays off once measured transfers show the relay used often.
+- Tor and onion hints. Tor hides the two addresses from each other and from the servers, but needs a Tor daemon and is far slower.
+- TCP hole punching. Measured between a home network and a Colab runtime it never connected, where QUIC punching always did; it would also need a STUN server that answers over TCP (Cloudflare's and Google's do not) and, in Java on Windows, a JVM flag to share the port (`TcpPunchProbe` remains for measuring).
+- Port prediction for two symmetric NATs, or a symmetric NAT against a port-restricted one: these fall back to the relay.
 - Journal mode (a client that exits between messages and continues later). Resume across a restart is done instead at the file level, as above; meeting again needs a new code, which an application such as cfucli can pass over its own channel.
 - Resume of a directory transfer (files arrive whole or are sent again), and compression.
 - Code completion (`list`), QR codes.
@@ -80,7 +95,9 @@ Interop notes: with a non-default `appId`, the transit key follows Go and Rust (
 
 ## Tests
 
-`mvn test` runs the offline unit tests: SPAKE2 against the Python vectors, the NaCl secretbox test vector, HKDF (RFC 5869), Noise against the cacophony vector, dilation record encoding and frame splitting, msgpack, JSON, codes and file-name sanitising.
+`mvn test` runs the offline unit tests: SPAKE2 against the Python vectors, the NaCl secretbox test vector, HKDF (RFC 5869), Noise against the cacophony vector, dilation record encoding and frame splitting, msgpack, JSON, codes and file-name sanitising; in p2p, route classification and race outcomes, a QUIC stream on loopback (16 to 64 MiB both ways), PCP, the NAT-PMP fallback and UPnP's SOAP calls against fake gateways, and `PunchTest`: two QUIC rendezvous, each behind its own simulated NAT (`SimNat`: endpoint-independent or symmetric mapping; endpoint-independent, address-dependent or address-and-port-dependent filtering; a STUN server on loopback), in seven combinations, each expected to meet or not as NAT theory says.
+
+p2p's test jar also has `MapProbe discover|map` (what the router here supports), `KwikBaselineProbe` (plain Kwik throughput), `TcpPunchFeasibility` and `TcpPunchProbe`.
 
 The network probes are main methods in the wormhole module's test sources, run against the real public servers:
 
@@ -95,8 +112,9 @@ java -cp "target/classes;target/test-classes;<contents of target/cp.txt>" cfucli
 - `Probe gen <file> <MiB>`, `Probe sha256 <file>`.
 - `Probe self <file> <dir>`: send and receive in one process (dilated), compare SHA-256, print the throughput.
 - `Probe send <file|dir> [--code-file f] [--mailbox url]`, `Probe send-text <text>`, `Probe receive <code> <dir>`: one side, to pair with another process or an official client (which makes it classic).
-- `Probe cancel <file> <dir> <ms>`, `Probe reconnect <file> <dir> <ms>` (cut the sender's mailbox connection through a local proxy while it waits), `--relay-only`, `--direct-only`.
-- `ResilienceProbe relay-drop <file> <dir> <ms>...`: both ends forced through a transit relay on localhost that cuts every connection at the given times. `ResilienceProbe resume <file> <dir> <ms>`: cancel both ends after `ms`, then send again with a new code.
+- `Probe cancel <file> <dir> <ms>`, `Probe reconnect <file> <dir> <ms>` (cut the sender's mailbox connection through a local proxy while it waits), `--relay-only`, `--direct-only`, `--no-quic`, `--quic-only`.
+- `ResilienceProbe relay-drop <file> <dir> <ms>...`: both ends forced through a transit relay on localhost that cuts every connection at the given times. `ResilienceProbe ws-relay <file> <dir> <ms>...`: the same through a WebSocket relay (relay-v2). `ResilienceProbe resume <file> <dir> <ms>`: cancel both ends after `ms`, then send again with a new code.
+- `NatProbe [--relay-first] <file> <dir> <natA> <natB>`: a whole dilated transfer with each end behind a simulated NAT (`none`, `cone`, `addr`, `port`, `sym`) and TCP off, so only punched QUIC can carry it; `--relay-first` adds a local relay that wins at once, so QUIC has to take over from it.
 - `DilateProbe echo-server [code]`, `DilateProbe echo-client <code> [--drop-after N]`: dilation against any peer, with an optional deliberate connection drop. The matching Python peer is `wormhole/src/test/python/dilation_peer.py`, run with `uv run --python 3.13 --with "magic-wormhole[dilate]==0.25.0" python dilation_peer.py echo-server` (or `echo-client CODE`).
 
 Peers used: wormhole-william v1.0.8 (`wormhole-william-windows-amd64.exe` from its GitHub release; no checksum is published, SHA-256 of the downloaded file `3070dfb895630fc01b4deabeffc3574681bb63f1dbd82f959aa663a6e09891fe`) and a build of its source at f765b96; magic-wormhole.rs CLI 0.8.1 (`magic-wormhole-cli-x86_64-pc-windows-gnu.tgz`, SHA-256 `67898966c1d88778f04ab77b6bdedc98ec35de0b11c5410e32b85aaa47b08c66` as published); magic-wormhole 0.25.0 from PyPI, locally through `uv` and on a Google Colab runtime.
@@ -125,6 +143,16 @@ Dilated file transfer between two ends of this library:
 - 1 GiB cancelled on both ends after 6 s (273,238,039 bytes written), then sent again with a new code: resumed at 272,629,760 bytes (260 whole chunks of 1 MiB), finished, SHA-256 equal, the partial files removed.
 
 The throughput ceiling is the pure-Java XSalsa20-Poly1305 of Bouncy Castle for the classic path and ChaCha20-Poly1305 plus BLAKE2b for the dilated one.
+
+Hole punching, simulated NATs (`NatProbe`, 5 MiB, public mailbox, TCP off): cone/cone, address-restricted/port-restricted, symmetric/cone and symmetric/address-restricted all connect, about a second after dilation starts, route PUNCHED; port-restricted/symmetric, symmetric/port-restricted and symmetric/symmetric do not, as NAT theory says. With a local relay that wins at once (`--relay-first`), punched QUIC took over from it 1.7 s later in the middle of a 1 GiB transfer, SHA-256 equal.
+
+Across the internet, this machine (home broadband, NAT with endpoint-independent mapping) and a Colab runtime (Google's NAT, the same kind), RTT about 300 ms, the `warren` CLI at both ends:
+
+- QUIC punched through both NATs in 4 of 4 runs, in about 2 s, both directions of the punch working; with every method on it won before the relay. Over TCP these two can only meet through the relay (each side offers only private addresses).
+- From here to Colab, punched QUIC beat the relay (5 MiB in 12 s against 22 s). From Colab to here it was far slower than TCP through the relay (20 MiB in 186 s against 16 s): no packet was lost, but the round trip grew from 300 ms to over a second, so UDP on that path is throttled to about 1 Mbit/s while TCP is not.
+- Kwik itself moves 7 to 8 MiB/s on loopback here (dilation over TCP: about 38 MiB/s), which is why direct TCP is preferred when both work.
+
+WebSocket relay (local, relay-v2): 1 GiB with every WebSocket cut twice, each cut rebuilt within 0.6 s (33 ms once relays are dialled at once when nothing else is possible), SHA-256 equal.
 
 ## Licence
 
