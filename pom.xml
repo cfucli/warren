@@ -5,13 +5,13 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>io.github.cfucli</groupId>
-    <artifactId>cfucli-wormhole</artifactId>
+    <artifactId>cfucli-warren</artifactId>
     <version>0.1-SNAPSHOT</version>
-    <packaging>jar</packaging>
+    <packaging>pom</packaging>
 
-    <name>cfucli-wormhole</name>
-    <description>magic-wormhole file and text transfer in plain Java, interoperable with the official clients</description>
-    <url>https://github.com/cfucli/wormhole</url>
+    <name>cfucli-warren</name>
+    <description>Peer-to-peer connections that survive: a magic-wormhole compatible library with direct, hole-punched and relayed paths</description>
+    <url>https://github.com/cfucli/warren</url>
 
     <licenses>
         <license>
@@ -28,25 +28,51 @@
     </developers>
 
     <scm>
-        <url>https://github.com/cfucli/wormhole</url>
-        <connection>scm:git:https://github.com/cfucli/wormhole.git</connection>
+        <url>https://github.com/cfucli/warren</url>
+        <connection>scm:git:https://github.com/cfucli/warren.git</connection>
     </scm>
+
+    <modules>
+        <module>p2p</module>
+        <module>wormhole</module>
+        <module>cli</module>
+    </modules>
 
     <properties>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <bouncycastle.version>1.87</bouncycastle.version>
         <datahelper.version>2.0</datahelper.version>
+        <picocli.version>4.7.7</picocli.version>
         <junit.version>5.11.4</junit.version>
-        <probe.mainClass>cfucli.wormhole.probe.Probe</probe.mainClass>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.github.cfucli</groupId>
+                <artifactId>cfucli-warren-p2p</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>io.github.cfucli</groupId>
+                <artifactId>cfucli-warren-wormhole</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.bouncycastle</groupId>
+                <artifactId>bcprov-jdk18on</artifactId>
+                <version>${bouncycastle.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>info.picocli</groupId>
+                <artifactId>picocli</artifactId>
+                <version>${picocli.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
-        <dependency>
-            <groupId>org.bouncycastle</groupId>
-            <artifactId>bcprov-jdk18on</artifactId>
-            <version>${bouncycastle.version}</version>
-        </dependency>
         <dependency>
             <groupId>io.github.datapotter</groupId>
             <artifactId>datapotter-datahelper-base</artifactId>
@@ -66,6 +92,25 @@
     </dependencies>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>3.8.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-jar-plugin</artifactId>
+                    <version>3.4.2</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>3.11.0</version>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
@@ -86,15 +131,6 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.4</version>
-            </plugin>
-            <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>exec-maven-plugin</artifactId>
-                <version>3.8.0</version>
-                <configuration>
-                    <mainClass>${probe.mainClass}</mainClass>
-                    <classpathScope>test</classpathScope>
-                </configuration>
             </plugin>
         </plugins>
     </build>

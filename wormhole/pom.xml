@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.github.cfucli</groupId>
+        <artifactId>cfucli-warren</artifactId>
+        <version>0.1-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>cfucli-warren-wormhole</artifactId>
+    <name>cfucli-warren-wormhole</name>
+    <description>magic-wormhole file and text transfer in plain Java, interoperable with the official clients, with dilation and resume</description>
+
+    <properties>
+        <probe.mainClass>cfucli.warren.wormhole.probe.Probe</probe.mainClass>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.github.cfucli</groupId>
+            <artifactId>cfucli-warren-p2p</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <configuration>
+                    <mainClass>${probe.mainClass}</mainClass>
+                    <classpathScope>test</classpathScope>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -1,18 +1,38 @@
-# cfucli-wormhole
+# warren
 
-[magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) in plain Java: send a file, a directory or a short text to another computer with a code like `7-crossover-clockwork`. It speaks the same protocols as the official clients, so either end can be this library, the Python `wormhole`, [wormhole-william](https://github.com/psanford/wormhole-william) (Go) or [magic-wormhole.rs](https://github.com/magic-wormhole/magic-wormhole.rs). Between two ends of this library, a transfer runs over a **dilated** wormhole: a connection that rebuilds itself when the network drops and carries on where it stopped, and that resumes from a partial file after a restart.
+A warren is a network of burrows: many tunnels, several ways in, and it survives one of them being blocked. This library connects two computers the same way: directly when it can, through a hole punched in both NATs when it must, and through a relay only as the last resort, and it rebuilds the connection when the network drops.
 
-Java 25. Dependencies: Bouncy Castle (`bcprov-jdk18on`: XSalsa20, Poly1305, X25519, BLAKE2) and DataHelper (`@Data` for the small result types). No native code.
+At its core is a [magic-wormhole](https://github.com/magic-wormhole/magic-wormhole) compatible implementation in plain Java: send a file, a directory or a short text to another computer with a code like `7-crossover-clockwork`. It speaks the same protocols as the official clients, so either end can be this library, the Python `wormhole`, [wormhole-william](https://github.com/psanford/wormhole-william) (Go) or [magic-wormhole.rs](https://github.com/magic-wormhole/magic-wormhole.rs). Between two ends of this library, a transfer runs over a **dilated** wormhole: a connection that rebuilds itself when the network drops and carries on where it stopped, and that resumes from a partial file after a restart.
+
+warren is an independent implementation with extensions. It is not the official magic-wormhole project and is not endorsed by it; the extensions are used only when both ends are warren, so an official client always sees standard magic-wormhole.
+
+Java 25. Dependencies: Bouncy Castle (`bcprov-jdk18on`: XSalsa20, Poly1305, X25519, BLAKE2), DataHelper (`@Data` for the small result types), and picocli for the command line. No native code.
+
+## Modules
+
+- `cfucli-warren-p2p` (package `cfucli.warren.p2p`): ways to reach a peer, with no knowledge of magic-wormhole: addresses, and (in progress) port mapping, hole punching, QUIC and relays, and which path a connection took.
+- `cfucli-warren-wormhole` (package `cfucli.warren.wormhole`): the mailbox, SPAKE2, classic transit, dilation, the dilated file transfer and resume.
+- `cfucli-warren-cli` (package `cfucli.warren.cli`): `warren send` and `warren receive`.
 
 ```xml
 <dependency>
     <groupId>io.github.cfucli</groupId>
-    <artifactId>cfucli-wormhole</artifactId>
+    <artifactId>cfucli-warren-wormhole</artifactId>
     <version>0.1-SNAPSHOT</version>
 </dependency>
 ```
 
-## Use
+## Command line
+
+```
+mvn -q install
+java -jar cli/target/cfucli-warren-cli-0.1-SNAPSHOT.jar send big.iso        # prints the code
+java -jar cli/target/cfucli-warren-cli-0.1-SNAPSHOT.jar receive 7-crossover-clockwork -o downloads
+```
+
+`send --text "..."` sends a text; `--mailbox`, `--relay`, `--no-direct`, `--no-relay` and `--no-dilation` change how it connects. The code is printed on stdout, progress on stderr. Either end can be an official client (`wormhole receive 7-crossover-clockwork`). The jar needs the `lib` folder beside it.
+
+## Use from Java
 
 ```java
 var wormhole = new Wormhole();                       // public servers, see WormholeConfig
@@ -46,14 +66,14 @@ Both ends say in their `version` message what they can do. If both offer dilatio
 - Classic file transfer (protocol v1): text, file and `zipfile/deflated` directory offers, answers and errors, over Transit: both ends listen and dial, direct hints (all non-loopback addresses, IPv4 and IPv6) first, the relay after `relayDelayMillis`, encrypted records with counter nonces, the final SHA-256 ack.
 - **Dilation, version "ged"**, compatible with the Python implementation (the only other one): Noise `NNpsk0_25519_ChaChaPoly_BLAKE2s` keyed by the dilation key (checked against the cacophony test vector), prologues, Leader/Follower roles, connection hints and generations through `dilate-N` mailbox messages, frames split at the Noise limits, PING/PONG keepalive (the Leader drops a silent connection after 60 s), OPEN/DATA/CLOSE/ACK records, an outbound queue of unacknowledged records (bounded at 16 MiB, re-sent in order on every new connection) and subchannels by subprotocol name. When the connection breaks, the Leader asks for a new generation and the transfer carries on over it.
 - **Dilated file transfer ("transfer-v2")**, after the draft in [magic-wormhole-protocols PR 23](https://github.com/magic-wormhole/magic-wormhole-protocols/pull/23): one subchannel per offer, msgpack messages with a kind byte (FileOffer, DirectoryOffer, OfferAccept, OfferReject, data, FileAcknowledge), data records of at most 65,510 bytes, a 32-byte BLAKE2b of each file acknowledged by both sides. Directories are sent file by file, not as a zip. No other client implements this draft yet, so it is used only between two ends of this library.
-- **Resume after a restart** (our feature `resume-v1`, declared through the draft's `features` mechanism, following what Syncthing does with its temporary files): the receiver writes `~cfucli~<name>.part` beside the destination, `~cfucli~<name>.part.json` with the file's name, size and timestamp, and `~cfucli~<name>.part.hashes`, the SHA-256 of every completed 1 MiB chunk. When the same file is offered again, under a new code, the receiver rehashes the part file and trusts every chunk from the start that still matches (as a BitTorrent client rechecks its pieces: a killed process loses at most the chunk in progress, a torn write after a power cut is caught), then answers with that length and the SHA-256 of the prefix; the sender compares it with its own file and continues from there (kind 7, ResumeFrom), or from the start if anything differs. The whole-file BLAKE2b still covers every byte.
+- **Resume after a restart** (our feature `resume-v1`, declared through the draft's `features` mechanism, following what Syncthing does with its temporary files): the receiver writes `~warren~<name>.part` beside the destination, `~warren~<name>.part.json` with the file's name, size and timestamp, and `~warren~<name>.part.hashes`, the SHA-256 of every completed 1 MiB chunk. When the same file is offered again, under a new code, the receiver rehashes the part file and trusts every chunk from the start that still matches (as a BitTorrent client rechecks its pieces: a killed process loses at most the chunk in progress, a torn write after a power cut is caught), then answers with that length and the SHA-256 of the prefix; the sender compares it with its own file and continues from there (kind 7, ResumeFrom), or from the start if anything differs. The whole-file BLAKE2b still covers every byte.
 
 ## What it does not
 
 - Tor and onion hints, relay-v2 (WebSocket relays), UPnP, UDP hole punching. Tor hides the two addresses from each other and from the servers, but needs a Tor daemon and is far slower; relay-v2 exists for browsers, which cannot open TCP sockets; UPnP and QUIC/uTP hole punching are what Syncthing and BitTorrent add for NAT traversal, at a cost that only pays off once measured transfers show the relay used often.
 - Journal mode (a client that exits between messages and continues later). Resume across a restart is done instead at the file level, as above; meeting again needs a new code, which an application such as cfucli can pass over its own channel.
 - Resume of a directory transfer (files arrive whole or are sent again), and compression.
-- Code completion (`list`), QR codes, a CLI of its own.
+- Code completion (`list`), QR codes.
 - Constant-time arithmetic: the Ed25519 math uses `BigInteger`, like python-spake2 does; the scalars are per transfer.
 
 Interop notes: with a non-default `appId`, the transit key follows Go and Rust (appid + `/transit-key`); the Python client always uses the default appid there. Socket loops run on platform threads: on Windows a virtual thread blocked in a large socket write can miss its wake-up (JDK-8334574, still open), which stalled a dilated connection here about one run in three until the change.
@@ -62,11 +82,13 @@ Interop notes: with a non-default `appId`, the transit key follows Go and Rust (
 
 `mvn test` runs the offline unit tests: SPAKE2 against the Python vectors, the NaCl secretbox test vector, HKDF (RFC 5869), Noise against the cacophony vector, dilation record encoding and frame splitting, msgpack, JSON, codes and file-name sanitising.
 
-The network probes are main methods in the test sources, run against the real public servers:
+The network probes are main methods in the wormhole module's test sources, run against the real public servers:
 
 ```
-mvn -q test-compile dependency:build-classpath -Dmdep.outputFile=target/cp.txt
-java -cp "target/classes;target/test-classes;<contents of target/cp.txt>" cfucli.wormhole.probe.Probe <command>
+mvn -q install
+cd wormhole
+mvn -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
+java -cp "target/classes;target/test-classes;<contents of target/cp.txt>" cfucli.warren.wormhole.probe.Probe <command>
 # or: mvn -q exec:java -Dexec.args="<command>"
 ```
 
@@ -75,7 +97,7 @@ java -cp "target/classes;target/test-classes;<contents of target/cp.txt>" cfucli
 - `Probe send <file|dir> [--code-file f] [--mailbox url]`, `Probe send-text <text>`, `Probe receive <code> <dir>`: one side, to pair with another process or an official client (which makes it classic).
 - `Probe cancel <file> <dir> <ms>`, `Probe reconnect <file> <dir> <ms>` (cut the sender's mailbox connection through a local proxy while it waits), `--relay-only`, `--direct-only`.
 - `ResilienceProbe relay-drop <file> <dir> <ms>...`: both ends forced through a transit relay on localhost that cuts every connection at the given times. `ResilienceProbe resume <file> <dir> <ms>`: cancel both ends after `ms`, then send again with a new code.
-- `DilateProbe echo-server [code]`, `DilateProbe echo-client <code> [--drop-after N]`: dilation against any peer, with an optional deliberate connection drop. The matching Python peer is `src/test/python/dilation_peer.py`, run with `uv run --python 3.13 --with "magic-wormhole[dilate]==0.25.0" python dilation_peer.py echo-server` (or `echo-client CODE`).
+- `DilateProbe echo-server [code]`, `DilateProbe echo-client <code> [--drop-after N]`: dilation against any peer, with an optional deliberate connection drop. The matching Python peer is `wormhole/src/test/python/dilation_peer.py`, run with `uv run --python 3.13 --with "magic-wormhole[dilate]==0.25.0" python dilation_peer.py echo-server` (or `echo-client CODE`).
 
 Peers used: wormhole-william v1.0.8 (`wormhole-william-windows-amd64.exe` from its GitHub release; no checksum is published, SHA-256 of the downloaded file `3070dfb895630fc01b4deabeffc3574681bb63f1dbd82f959aa663a6e09891fe`) and a build of its source at f765b96; magic-wormhole.rs CLI 0.8.1 (`magic-wormhole-cli-x86_64-pc-windows-gnu.tgz`, SHA-256 `67898966c1d88778f04ab77b6bdedc98ec35de0b11c5410e32b85aaa47b08c66` as published); magic-wormhole 0.25.0 from PyPI, locally through `uv` and on a Google Colab runtime.
 
