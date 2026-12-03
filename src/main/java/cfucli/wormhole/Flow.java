@@ -38,7 +38,7 @@ abstract class Flow {
     Mailbox openMailbox() throws WormholeException {
         mailbox = Mailbox.connect(cfg.mailboxUrl(), cfg.appId(), VERSION, Duration.ofSeconds(cfg.mailboxReconnectSeconds()),
             notice -> report(Stage.WAITING_FOR_PEER, 0, 0, notice));
-        channel = new Channel(mailbox, cfg.appId());
+        channel = new Channel(mailbox, cfg.appId(), ourVersions());
         return mailbox;
     }
 
@@ -95,6 +95,8 @@ abstract class Flow {
     }
 
     static String json(byte[] b) { return new String(b, StandardCharsets.UTF_8); }
+
+    Map<String, Object> ourVersions() { return obj("app_versions", obj()); }
 
     static Map<String, Object> ack(String sha256) { return Json.obj("ack", "ok", "sha256", sha256); }
 }

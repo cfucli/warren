@@ -17,6 +17,8 @@ public final class TransitKeys {
 
     byte[] receiverHandshake() { return ascii("transit receiver " + hex("transit_receiver") + " ready\n\n"); }
 
+    public byte[] relayHandshakeBytes(String side) { return relayHandshake(side); }
+
     byte[] relayHandshake(String side) { return ascii("please relay " + hex("transit_relay_token") + " for side " + side + "\n"); }
 
     byte[] recordKey(boolean sender) {

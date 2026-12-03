@@ -154,6 +154,11 @@ public final class Mailbox implements AutoCloseable {
     public void close(String mood) {
         if (!closing.compareAndSet(false, true)) return;
         try {
+            if (nameplate != null && !released && failure == null) {
+                released = true;
+                send(obj("type", "release", "nameplate", nameplate));
+                reply("released");
+            }
             if (mailbox != null && failure == null) {
                 send(obj("type", "close", "mailbox", mailbox, "mood", mood));
                 reply("closed");

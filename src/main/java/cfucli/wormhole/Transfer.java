@@ -54,7 +54,8 @@ public final class Transfer {
     interface Work { Result run() throws Exception; }
 
     Transfer start(Work work) {
-        worker = Thread.ofVirtual().name("wormhole " + code).start(() -> {
+        // a platform thread: it streams over sockets, see JDK-8334574 (virtual-thread socket writes stalling on Windows)
+        worker = Thread.ofPlatform().daemon().name("wormhole " + code).start(() -> {
             try {
                 future.complete(work.run());
             } catch (Throwable e) {
