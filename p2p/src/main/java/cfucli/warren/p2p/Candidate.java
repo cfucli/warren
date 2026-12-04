@@ -10,11 +10,13 @@ import datapotter.datahelper.Data;
 @Data
 public final class Candidate extends Candidate_A {
     public static final String SERVER = "server", CLIENT = "client", HOST = "host", SRFLX = "srflx", MAPPED = "mapped";
+    public static final String INDEPENDENT = "independent", SYMMETRIC = "symmetric";
 
     String role;
     String kind;
     String host;
     Integer port;
+    String mapping;
 
     public static Candidate of(String role, String kind, InetSocketAddress a) {
         return new Candidate().role(role).kind(kind).host(Via.compact(a.getAddress())).port(a.getPort());

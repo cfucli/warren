@@ -15,8 +15,11 @@ final class QuicHints {
     private QuicHints() {}
 
     static List<Object> encode(List<Candidate> candidates) {
-        return candidates.stream().map(c -> (Object) obj("type", TYPE, "role", c.role(), "kind", c.kind(),
-            "hostname", c.host(), "port", c.port(), "priority", 0.0)).toList();
+        return candidates.stream().map(c -> {
+            var h = obj("type", TYPE, "role", c.role(), "kind", c.kind(), "hostname", c.host(), "port", c.port(), "priority", 0.0);
+            if (c.mapping() != null) h.put("mapping", c.mapping());
+            return (Object) h;
+        }).toList();
     }
 
     @SuppressWarnings("unchecked")
@@ -29,7 +32,7 @@ final class QuicHints {
             var host = str(m, "hostname");
             var role = str(m, "role");
             if (host == null || port <= 0 || port > 65535 || !(Candidate.SERVER.equals(role) || Candidate.CLIENT.equals(role))) continue;
-            out.add(new Candidate().role(role).kind(str(m, "kind")).host(host).port((int) port));
+            out.add(new Candidate().role(role).kind(str(m, "kind")).host(host).port((int) port).mapping(str(m, "mapping")));
         }
         return out;
     }

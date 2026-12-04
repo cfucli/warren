@@ -20,6 +20,9 @@ public final class SimNat implements UdpSockets, Closeable {
     final Filtering filtering;
     final int net = NEXT_NET.getAndIncrement();
     final AtomicInteger nextPort = new AtomicInteger(40000);
+    /** Outside ports come from this NAT's own range on 127.0.0.1, so a test can aim probes at it. */
+    public final int low = 41000 + (net % 20) * 1000, high = low + 999;
+    final AtomicInteger nextExternal = new AtomicInteger(low);
     final Map<String, SimNatPort> ports = new ConcurrentHashMap<>();
     volatile boolean closed;
 

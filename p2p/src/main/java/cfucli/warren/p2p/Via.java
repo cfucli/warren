@@ -12,6 +12,7 @@ public final class Via extends Via_A {
     Boolean ipv6;
     Boolean inbound;
     String relay;
+    String method;
 
     /** A direct connection, LAN when the other end has a private, unique-local or loopback address. */
     public static Via direct(Transport transport, InetSocketAddress remote, boolean inbound) {
@@ -69,6 +70,7 @@ public final class Via extends Via_A {
     public String describe() {
         var kind = transport.name().toLowerCase() + " " + route.name().toLowerCase();
         if (route == Route.RELAY) return kind + (relay == null ? "" : " (" + relay + ")") + " " + remote;
-        return kind + (Boolean.TRUE.equals(ipv6) ? " ipv6" : " ipv4") + (Boolean.TRUE.equals(inbound) ? ", accepted from " : ", dialled ") + remote;
+        return kind + (method == null ? "" : " (" + method + ")") + (Boolean.TRUE.equals(ipv6) ? " ipv6" : " ipv4")
+            + (Boolean.TRUE.equals(inbound) ? ", accepted from " : ", dialled ") + remote;
     }
 }

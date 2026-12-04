@@ -19,7 +19,7 @@ class PunchTest {
             Arguments.of(EIM, ADDR, EIM, PORT, true),
             Arguments.of(SYMMETRIC, PORT, EIM, ANY, true),
             Arguments.of(SYMMETRIC, PORT, EIM, ADDR, true),
-            Arguments.of(SYMMETRIC, PORT, EIM, PORT, false),
+            Arguments.of(SYMMETRIC, PORT, EIM, PORT, true),
             Arguments.of(SYMMETRIC, PORT, SYMMETRIC, PORT, false));
     }
 
@@ -32,6 +32,8 @@ class PunchTest {
             var raceB = new Race();
             var a = PunchEnd.open(natA, stun, raceA, "A");
             var b = PunchEnd.open(natB, stun, raceB, "B");
+            a.rendezvous.birthdayPorts(natB.low, natB.high);
+            b.rendezvous.birthdayPorts(natA.low, natA.high);
             var t0 = System.nanoTime();
             a.rendezvous.peer(b.rendezvous.candidates());
             b.rendezvous.peer(a.rendezvous.candidates());

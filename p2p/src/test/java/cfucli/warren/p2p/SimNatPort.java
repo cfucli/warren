@@ -12,8 +12,18 @@ final class SimNatPort implements Closeable {
     SimNatPort(SimNat nat, QueueSocket inside) throws SocketException {
         this.nat = nat;
         this.inside = inside;
-        this.outside = new DatagramSocket(0, InetAddress.getLoopbackAddress());
+        this.outside = bind(nat);
         Thread.ofPlatform().daemon().name("nat " + outside.getLocalPort()).start(this::inbound);
+    }
+
+    static DatagramSocket bind(SimNat nat) throws SocketException {
+        while (true) {
+            var port = nat.nextExternal.getAndIncrement();
+            if (port > nat.high) throw new SocketException("simulated NAT out of ports");
+            try {
+                return new DatagramSocket(port, InetAddress.getLoopbackAddress());
+            } catch (BindException ignored) {}
+        }
     }
 
     static SimNatPort open(SimNat nat, QueueSocket inside) {

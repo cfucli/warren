@@ -41,6 +41,11 @@ final class Gather {
         return v4.stream().distinct().count() == 1 ? "NAT, endpoint-independent mapping" : "NAT, address-dependent mapping (symmetric)";
     }
 
+    /** Whether different STUN servers saw different ports: a mapping per destination. */
+    static boolean symmetric(List<InetSocketAddress> answers) {
+        return answers.stream().filter(Objects::nonNull).map(UdpPort::normal).filter(a -> a.getAddress() instanceof Inet4Address).distinct().count() > 1;
+    }
+
     /** STUN servers by name, every IPv4 and IPv6 address of each (resolved now; unresolvable names are skipped). */
     static List<InetSocketAddress> resolve(List<HostPort> servers) {
         var out = new ArrayList<InetSocketAddress>();

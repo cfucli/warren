@@ -14,7 +14,9 @@ public final class QuicRendezvous implements Closeable {
         DIAL_TIMEOUT = Duration.ofSeconds(10), STUN_TIMEOUT = Duration.ofMillis(1500);
 
     final UdpPort server, client;
+    final UdpSockets sockets;
     final QuicServer quic;
+    final Birthday birthday = new Birthday(this);
     final String alpn;
     final Race race;
     final BiConsumer<Pipe, Attempt> connected;
@@ -22,9 +24,12 @@ public final class QuicRendezvous implements Closeable {
     final List<Candidate> theirs = new CopyOnWriteArrayList<>();
     final Set<InetSocketAddress> dialled = ConcurrentHashMap.newKeySet(), punched = ConcurrentHashMap.newKeySet();
     String serverMapping, clientMapping;
+    boolean serverSymmetric, clientSymmetric;
+    int probeLow = 1024, probeHigh = 65535;
     volatile boolean closed;
 
     QuicRendezvous(UdpSockets sockets, String alpn, Race race, BiConsumer<Pipe, Attempt> connected) throws IOException {
+        this.sockets = sockets;
         this.server = new UdpPort(sockets.open());
         this.client = new UdpPort(sockets.open());
         this.alpn = alpn;
@@ -40,6 +45,8 @@ public final class QuicRendezvous implements Closeable {
         var stun = Gather.resolve(stunServers);
         r.serverMapping = r.gather(r.server, Candidate.SERVER, stun);
         r.clientMapping = r.gather(r.client, Candidate.CLIENT, stun);
+        r.serverSymmetric = r.serverMapping.contains("symmetric");
+        r.clientSymmetric = r.clientMapping.contains("symmetric");
         return r;
     }
 
@@ -47,13 +54,23 @@ public final class QuicRendezvous implements Closeable {
         var host = Gather.host(port);
         var answers = Gather.stun(port, stun, STUN_TIMEOUT);
         for (var a : host) ours.add(Candidate.of(role, Candidate.HOST, a));
-        for (var a : Gather.reflexive(answers, host)) ours.add(Candidate.of(role, Candidate.SRFLX, a));
+        var mapping = Gather.symmetric(answers) ? Candidate.SYMMETRIC : Candidate.INDEPENDENT;
+        for (var a : Gather.reflexive(answers, host)) ours.add(Candidate.of(role, Candidate.SRFLX, a).mapping(mapping));
         return Gather.mapping(answers, host);
     }
 
     public List<Candidate> candidates() { return List.copyOf(ours); }
 
     public int serverPort() { return server.port(); }
+
+    boolean serverHasSrflx() { return ours.stream().anyMatch(c -> Candidate.SERVER.equals(c.role()) && Candidate.SRFLX.equals(c.kind())); }
+
+    /** Where birthday probes may go (tests narrow it to a simulated NAT's ports). */
+    public QuicRendezvous birthdayPorts(int low, int high) {
+        probeLow = low;
+        probeHigh = high;
+        return this;
+    }
 
     /** What STUN said about the NAT in front of our server and client ports. */
     public String nat() { return "server port: " + serverMapping + "; client port: " + clientMapping; }
@@ -68,6 +85,7 @@ public final class QuicRendezvous implements Closeable {
             if (Candidate.SERVER.equals(c.role()) && dialled.add(a)) Thread.ofVirtual().start(() -> dial(c, a));
             if (Candidate.CLIENT.equals(c.role()) && punched.add(a) && punched.size() == 1) Thread.ofVirtual().start(this::punch);
         }
+        birthday.consider(theirs);
     }
 
     /** Skips IPv6 targets when we have no IPv6 address of our own (and the reverse). */
