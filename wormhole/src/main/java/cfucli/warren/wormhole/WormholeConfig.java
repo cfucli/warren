@@ -21,4 +21,6 @@ public final class WormholeConfig extends WormholeConfig_A {
     Integer quicRelayDelayMillis = 3000;
     Boolean portMapping = true;
     String wsRelay;
+    Boolean tcpPunch = true;
+    String tcpStunServers = "stun.nextcloud.com:443";
 }

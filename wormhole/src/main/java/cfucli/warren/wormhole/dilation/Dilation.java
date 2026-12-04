@@ -116,7 +116,7 @@ public final class Dilation implements Closeable {
         try {
             firstConnection.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
-            throw new WormholeException("dilation: no connection to the peer within " + timeout.toSeconds() + " s");
+            throw new WormholeException("dilation: no connection to the peer within " + timeout.toSeconds() + " s; tried: " + attempts());
         } catch (ExecutionException e) {
             throw new WormholeException("dilation failed: " + e.getCause().getMessage());
         }

@@ -79,8 +79,9 @@ abstract class Flow {
         return transfer.track(new Connector(channel.deriveKey(cfg.appId() + "/transit-key"), sender, cfg.direct()));
     }
 
-    List<HostPort> stunServers() {
-        var s = cfg.stunServers();
+    List<HostPort> stunServers() { return hostPorts(cfg.stunServers()); }
+
+    static List<HostPort> hostPorts(String s) {
         return s == null || s.isBlank() ? List.of() : Arrays.stream(s.split("[,\\s]+")).filter(x -> !x.isBlank()).map(HostPort::parse).toList();
     }
 
@@ -113,7 +114,7 @@ abstract class Flow {
 
     Map<String, Object> ourVersions() {
         if (!cfg.dilation() || mode() == null) return obj("app_versions", obj());
-        var v = new LinkedHashMap<String, Object>(Abilities.versionFields(cfg.quic()));
+        var v = new LinkedHashMap<String, Object>(Abilities.versionFields(cfg.quic(), cfg.tcpPunch()));
         v.put("app_versions", V2.versions(mode()));
         return v;
     }
@@ -128,6 +129,7 @@ abstract class Flow {
         var d = transfer.track(new Dilation(channel, ourRelay(), cfg.direct(), Duration.ofMillis(cfg.relayDelayMillis()), this::note));
         if (cfg.quic()) d.paths().quic(stunServers(), Duration.ofMillis(cfg.quicDelayMillis()), Duration.ofMillis(cfg.quicRelayDelayMillis())).udpSockets(udpSockets);
         d.paths().portMapping(cfg.portMapping());
+        if (cfg.tcpPunch()) d.paths().tcpPunch(hostPorts(cfg.tcpStunServers()));
         if (cfg.relay() && cfg.wsRelay() != null && !cfg.wsRelay().isBlank()) d.paths().wsRelays(List.of(URI.create(cfg.wsRelay())));
         d.start().awaitConnected(Duration.ofSeconds(cfg.connectTimeoutSeconds()));
         return d;

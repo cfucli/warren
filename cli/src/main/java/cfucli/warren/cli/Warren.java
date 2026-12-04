@@ -10,6 +10,7 @@ import picocli.CommandLine.Command;
         "This is an independent implementation with extensions, not the official magic-wormhole project."})
 public final class Warren implements Runnable {
     public static void main(String[] args) {
+        if (System.getProperty("sun.net.useExclusiveBind") == null) System.setProperty("sun.net.useExclusiveBind", "false");
         var cli = new CommandLine(new Warren()).setExecutionExceptionHandler((e, cmd, parsed) -> {
             System.err.println("error: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
             if (Boolean.getBoolean("cfucli.warren.debug")) e.printStackTrace();

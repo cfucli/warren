@@ -12,9 +12,11 @@ public final class Probe {
         if (args.length == 0) { usage(); return; }
         var opts = new ArrayList<>(List.of(args));
         var cfg = new WormholeConfig();
-        if (opts.remove("--relay-only")) cfg.direct(false).quic(false);
+        if (opts.remove("--relay-only")) cfg.direct(false).quic(false).tcpPunch(false);
         if (opts.remove("--no-quic")) cfg.quic(false);
-        if (opts.remove("--quic-only")) cfg.direct(false).relay(false);
+        if (opts.remove("--quic-only")) cfg.direct(false).relay(false).tcpPunch(false);
+        if (opts.remove("--tcp-punch-only")) cfg.direct(false).relay(false).quic(false);
+        if (opts.remove("--no-tcp-punch")) cfg.tcpPunch(false);
         if (opts.remove("--direct-only")) cfg.relay(false);
         var codeFile = option(opts, "--code-file");
         var mailboxUrl = option(opts, "--mailbox");

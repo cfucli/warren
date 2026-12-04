@@ -19,7 +19,7 @@ public final class NatProbe {
         var file = Path.of(args[0]);
         var dir = Path.of(args[1]);
         try (var stun1 = new StunServer(); var stun2 = new StunServer(); var relay = new LocalRelay()) {
-            var cfg = new WormholeConfig().direct(false).relay(relayFirst).connectTimeoutSeconds(30)
+            var cfg = new WormholeConfig().direct(false).tcpPunch(false).relay(relayFirst).connectTimeoutSeconds(30)
                 .stunServers(stun1.address() + "," + stun2.address());
             if (relayFirst) cfg.transitRelay("tcp:127.0.0.1:" + relay.port()).relayDelayMillis(0).quicRelayDelayMillis(0);
             var sender = new Wormhole(cfg).udpSockets(nat(args[2]));

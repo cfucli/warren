@@ -20,6 +20,7 @@ final class Generation implements Closeable {
     final Race race = new Race();
     final GenerationTcp tcp;
     final GenerationQuic quic;
+    final GenerationTcpPunch tcpPunch;
     volatile boolean finished, upgrading, closed;
 
     Generation(Dilation owner, boolean leader, boolean listen) throws IOException {
@@ -27,16 +28,19 @@ final class Generation implements Closeable {
         this.leader = leader;
         this.tcp = new GenerationTcp(this, listen);
         this.quic = owner.paths.quicWithPeer ? new GenerationQuic(this) : null;
+        this.tcpPunch = owner.paths.tcpPunchWithPeer ? new GenerationTcpPunch(this) : null;
     }
 
     void start() {
         tcp.start();
         if (quic != null) quic.start();
+        if (tcpPunch != null) tcpPunch.start();
     }
 
     void addHints(List<?> hints) {
         tcp.addHints(hints);
         if (quic != null) quic.peer(QuicHints.parse(hints), owner.paths.direct && tcp.peerOffersDirect);
+        if (tcpPunch != null) tcpPunch.peer(hints);
     }
 
     /** Whether an attempt of this kind is still worth making: before a winner, or a non-relay one while upgrading. */

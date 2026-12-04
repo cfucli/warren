@@ -32,7 +32,7 @@ final class GenerationTcp {
     }
 
     /** Relays wait for the other ways in, unless there are none. */
-    Duration relayDelay() { return g.owner.paths.direct || g.quic != null ? g.owner.paths.relayDelay() : Duration.ZERO; }
+    Duration relayDelay() { return g.owner.paths.direct || g.quic != null || g.tcpPunch != null ? g.owner.paths.relayDelay() : Duration.ZERO; }
 
     /** A port opened on the router for our listener is one more direct hint, usable by any magic-wormhole peer. */
     void mapListener() {

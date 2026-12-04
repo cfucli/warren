@@ -11,11 +11,11 @@ public final class DilationPaths {
     HostPort relay;
     boolean direct = true;
     Duration relayDelay = Duration.ofSeconds(2), quicDelay = Duration.ZERO, quicRelayDelay;
-    List<HostPort> stun = List.of();
+    List<HostPort> stun = List.of(), tcpStun = List.of();
     List<URI> wsRelays = List.of();
     UdpSockets udpSockets = UdpSockets.SYSTEM;
     PortMapper mapper;
-    boolean quic, quicWithPeer, upgradeWithPeer;
+    boolean quic, quicWithPeer, upgradeWithPeer, tcpPunch, tcpPunchWithPeer;
 
     /** Our TCP transit relay (relay-v1), dialled after {@code delay} when a direct connection may still come. */
     public DilationPaths relay(HostPort relay, Duration delay) {
@@ -35,6 +35,13 @@ public final class DilationPaths {
         stun = stunServers;
         quicDelay = delay;
         quicRelayDelay = relayDelayWithQuic;
+        return this;
+    }
+
+    /** Also try TCP hole punching with a warren peer that offers it, learning our mapping from these STUN servers over TCP. */
+    public DilationPaths tcpPunch(List<HostPort> stunServersOverTcp) {
+        tcpPunch = !stunServersOverTcp.isEmpty();
+        tcpStun = stunServersOverTcp;
         return this;
     }
 
@@ -62,6 +69,7 @@ public final class DilationPaths {
     void peer(Map<String, Object> peerVersions) {
         quicWithPeer = quic && Abilities.offered(peerVersions, QuicHints.TYPE);
         upgradeWithPeer = Abilities.offered(peerVersions, Abilities.UPGRADE);
+        tcpPunchWithPeer = tcpPunch && Abilities.offered(peerVersions, GenerationTcpPunch.TYPE);
     }
 
     void close() { if (mapper != null) mapper.close(); }

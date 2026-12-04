@@ -13,9 +13,12 @@ public final class Abilities {
     private Abilities() {}
 
     /** What goes into our {@code version} message so the peer knows we can dilate. */
-    public static Map<String, Object> versionFields(boolean quic) {
+    public static Map<String, Object> versionFields(boolean quic) { return versionFields(quic, false); }
+
+    public static Map<String, Object> versionFields(boolean quic, boolean tcpPunch) {
         var abilities = new ArrayList<Object>(List.of(obj("type", "direct-tcp-v1"), obj("type", "relay-v1")));
         if (quic) abilities.add(obj("type", QuicHints.TYPE));
+        if (tcpPunch) abilities.add(obj("type", GenerationTcpPunch.TYPE));
         abilities.add(obj("type", UPGRADE));
         return obj("can-dilate", VERSIONS, "dilation-abilities", abilities);
     }

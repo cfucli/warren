@@ -26,6 +26,9 @@ public final class ConnectionOptions {
     @Option(names = "--no-port-mapping", description = "Do not ask the router (UPnP, NAT-PMP, PCP) to open a port.")
     boolean noPortMapping;
 
+    @Option(names = "--no-tcp-punch", description = "Do not try TCP hole punching (used only when both ends are warren).")
+    boolean noTcpPunch;
+
     @Option(names = {"-v", "--verbose"}, description = "At the end, list every connection tried and what became of it.")
     boolean verbose;
 
@@ -37,6 +40,6 @@ public final class ConnectionOptions {
 
     WormholeConfig config() {
         return new WormholeConfig().mailboxUrl(mailbox).transitRelay(relay)
-            .direct(!noDirect).relay(!noRelay).dilation(!noDilation).quic(!noQuic).portMapping(!noPortMapping);
+            .direct(!noDirect).relay(!noRelay).dilation(!noDilation).quic(!noQuic).portMapping(!noPortMapping).tcpPunch(!noTcpPunch);
     }
 }

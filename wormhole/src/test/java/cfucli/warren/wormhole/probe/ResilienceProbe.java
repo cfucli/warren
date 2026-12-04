@@ -27,7 +27,7 @@ public final class ResilienceProbe {
         relay.start();
         Thread.sleep(300);
         try {
-            var cfg = new WormholeConfig().direct(false).quic(false).transitRelay("").wsRelay(relay.url());
+            var cfg = new WormholeConfig().direct(false).quic(false).tcpPunch(false).transitRelay("").wsRelay(relay.url());
             var w = new Wormhole(cfg);
             var t0 = System.nanoTime();
             var send = w.send(file, p -> {});
@@ -49,7 +49,7 @@ public final class ResilienceProbe {
 
     static void relayDrop(Path file, Path dir, long[] cutsAt) throws Exception {
         try (var relay = new LocalRelay()) {
-            var cfg = new WormholeConfig().direct(false).quic(false).transitRelay("tcp:127.0.0.1:" + relay.port());
+            var cfg = new WormholeConfig().direct(false).quic(false).tcpPunch(false).transitRelay("tcp:127.0.0.1:" + relay.port());
             var w = new Wormhole(cfg);
             var t0 = System.nanoTime();
             var send = w.send(file, p -> {});
