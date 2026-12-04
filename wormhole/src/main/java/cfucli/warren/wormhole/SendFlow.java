@@ -22,13 +22,13 @@ final class SendFlow extends Flow {
         if (path != null && !Files.isReadable(path)) throw new WormholeException("cannot read " + path);
         openMailbox();
         try {
-            nameplate = mailbox.allocate();
+            nameplate = cfg.code() != null ? Codes.nameplate(cfg.code()) : mailbox.allocate();
             mailbox.claimAndOpen(nameplate);
         } catch (WormholeException e) {
             mailbox.close();
             throw e;
         }
-        transfer = new Transfer(nameplate + "-" + Codes.words(Math.max(1, cfg.codeWords())));
+        transfer = new Transfer(cfg.code() != null ? cfg.code() : nameplate + "-" + Codes.words(Math.max(1, cfg.codeWords())));
         transfer.track(mailbox);
         return transfer.start(() -> run(this::send));
     }

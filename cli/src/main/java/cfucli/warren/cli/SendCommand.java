@@ -15,6 +15,9 @@ public final class SendCommand implements Callable<Integer> {
     @Option(names = "--code-words", paramLabel = "N", description = "Words in the code after the number, default ${DEFAULT-VALUE}.")
     int codeWords = 2;
 
+    @Option(names = "--code", paramLabel = "CODE", description = "Use this code (number-words) instead of a new one, as agreed with the receiver.")
+    String code;
+
     @Mixin
     ConnectionOptions connection;
 
@@ -24,7 +27,7 @@ public final class SendCommand implements Callable<Integer> {
             System.err.println("give either a PATH or --text");
             return 2;
         }
-        var w = new Wormhole(connection.config().codeWords(codeWords));
+        var w = new Wormhole(connection.config().codeWords(codeWords).code(code));
         var progress = new ProgressLine();
         var t = text != null ? w.sendText(text, progress) : w.send(path, progress);
         System.out.println("Wormhole code is: " + t.code());

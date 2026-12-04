@@ -9,6 +9,7 @@ public final class WormholeConfig extends WormholeConfig_A {
     String transitRelay = "tcp:transit.magic-wormhole.io:4001";
     String appId = "lothar.com/wormhole/text-or-file-xfer";
     Integer codeWords = 2;
+    String code;
     Boolean direct = true;
     Boolean relay = true;
     Integer relayDelayMillis = 2000;
