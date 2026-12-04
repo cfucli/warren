@@ -26,7 +26,7 @@ abstract class Flow {
     Stage lastStage = Stage.WAITING_FOR_PEER;
 
     Flow(WormholeConfig cfg, Consumer<Progress> listener) {
-        this.cfg = cfg;
+        this.cfg = Boolean.TRUE.equals(cfg.hideIp()) ? cfg.direct(false).quic(false).portMapping(false).tcpPunch(false).relay(true).relayDelayMillis(0) : cfg;
         this.listener = listener == null ? p -> {} : listener;
     }
 

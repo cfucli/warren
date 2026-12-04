@@ -11,6 +11,9 @@ public final class ConnectionOptions {
     @Option(names = "--relay", paramLabel = "tcp:HOST:PORT", description = "Transit relay, default ${DEFAULT-VALUE}.")
     String relay = new WormholeConfig().transitRelay();
 
+    @Option(names = "--hide-ip", description = "Relay only: never connect directly, so the peer cannot learn your IP address (slower; uses the relay).")
+    boolean hideIp;
+
     @Option(names = "--no-direct", description = "Do not try direct connections; go through the relay.")
     boolean noDirect;
 
@@ -42,7 +45,7 @@ public final class ConnectionOptions {
     }
 
     WormholeConfig config() {
-        return new WormholeConfig().mailboxUrl(mailbox).transitRelay(relay)
+        return new WormholeConfig().hideIp(hideIp).mailboxUrl(mailbox).transitRelay(relay)
             .direct(!noDirect).relay(!noRelay).dilation(!noDilation).quic(!noQuic).portMapping(!noPortMapping).tcpPunch(!noTcpPunch).connectTimeoutSeconds(connectTimeout);
     }
 }

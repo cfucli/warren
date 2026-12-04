@@ -10,6 +10,8 @@ public final class WormholeConfig extends WormholeConfig_A {
     String appId = "lothar.com/wormhole/text-or-file-xfer";
     Integer codeWords = 2;
     String code;
+    /** Relay only: never connect to the peer directly and tell it no address, so it cannot learn our IP. */
+    Boolean hideIp = false;
     Boolean direct = true;
     Boolean relay = true;
     Integer relayDelayMillis = 2000;
