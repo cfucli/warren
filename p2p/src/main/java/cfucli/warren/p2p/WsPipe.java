@@ -18,8 +18,9 @@ public final class WsPipe {
         var listener = new WsListener(inbox);
         WebSocket ws;
         try {
-            ws = HttpClient.newBuilder().connectTimeout(timeout).build().newWebSocketBuilder().connectTimeout(timeout)
-                .buildAsync(url, listener).get(timeout.toMillis() + 1000, TimeUnit.MILLISECONDS);
+            var b = HttpClient.newBuilder().connectTimeout(timeout).build().newWebSocketBuilder().connectTimeout(timeout);
+            WsAuth.bearerFor(url).ifPresent(t -> b.header("Authorization", "Bearer " + t));
+            ws = b.buildAsync(url, listener).get(timeout.toMillis() + 1000, TimeUnit.MILLISECONDS);
         } catch (ExecutionException | TimeoutException e) {
             throw new IOException("could not open " + url + ": " + (e.getCause() == null ? e : e.getCause()).getMessage());
         } catch (InterruptedException e) {

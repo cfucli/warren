@@ -19,7 +19,9 @@ public final class TransitKeys {
 
     public byte[] relayHandshakeBytes(String side) { return relayHandshake(side); }
 
-    byte[] relayHandshake(String side) { return ascii("please relay " + hex("transit_relay_token") + " for side " + side + "\n"); }
+    byte[] relayHandshake(String side) { return ascii("please relay " + relayToken() + " for side " + side + "\n"); }
+
+    public String relayToken() { return hex("transit_relay_token"); }
 
     byte[] recordKey(boolean sender) {
         return Hkdf.derive(transitKey, sender ? "transit_record_sender_key" : "transit_record_receiver_key");

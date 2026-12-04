@@ -3,9 +3,12 @@ package cfucli.warren.p2p;
 import module java.base;
 import module java.net.http;
 
-/** The writing side of a {@link WsPipe}: bytes collect in a buffer and go out as one binary message per flush (or per 64 KiB). */
+/**
+ * The writing side of a {@link WsPipe}: bytes collect in a buffer and go out as one binary message per flush (or per
+ * 1 MiB). Large messages because a Cloudflare relay is billed per incoming message, not per byte.
+ */
 final class WsOutput extends OutputStream {
-    static final int CHUNK = 1 << 16;
+    static final int CHUNK = 1 << 20;
 
     final WebSocket ws;
     final ByteArrayOutputStream buffer = new ByteArrayOutputStream(CHUNK);

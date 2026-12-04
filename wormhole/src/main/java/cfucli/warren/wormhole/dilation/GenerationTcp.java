@@ -69,7 +69,7 @@ final class GenerationTcp {
             try {
                 Thread.sleep(delay);
                 if (!g.wanted(true)) throw new IOException("not needed");
-                pipe = WsPipe.connect(url, a.via(), Duration.ofSeconds(10));
+                pipe = WsPipe.connect(Relays.withToken(url, new TransitKeys(g.owner.key).relayToken()), a.via(), Duration.ofSeconds(10));
                 g.open.add(pipe);
                 var ok = new CompletableFuture<Void>();
                 pipe.closeUnlessDone(ok, Duration.ofSeconds(60));
