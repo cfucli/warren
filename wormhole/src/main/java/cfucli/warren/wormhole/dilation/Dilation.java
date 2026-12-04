@@ -175,6 +175,9 @@ public final class Dilation implements Closeable {
 
     public int generations() { return generations; }
 
+    /** Each generation's race: every path tried, how, and what became of it. */
+    public List<Race> races() { return List.copyOf(races); }
+
     /** True once every record we sent has been acknowledged by the peer. */
     public boolean flushed() { return streams.idle(); }
 
