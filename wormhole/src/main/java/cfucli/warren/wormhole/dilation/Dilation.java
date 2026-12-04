@@ -70,6 +70,30 @@ public final class Dilation implements Closeable {
         races.add(generation.race);
         generation.start();
         if (generations > 1) notices.accept("dilation: connecting again (generation " + generations + ")");
+        if (paths.retry != null && leader()) {
+            var g = generation;
+            Thread.ofVirtual().name("dilation retry").start(() -> retryIfStuck(g));
+        }
+    }
+
+    void retryIfStuck(Generation g) {
+        try {
+            Thread.sleep(paths.retry);
+        } catch (InterruptedException e) {
+            return;
+        }
+        synchronized (this) {
+            if (g != generation || link != null || stopped) return;
+            g.close();
+            generation = null;
+            awaitingReconnecting = true;
+            notices.accept("dilation: no connection after " + paths.retry.toSeconds() + " s, trying again");
+            try {
+                channel.sendDilate(obj("type", "reconnect"));
+            } catch (WormholeException e) {
+                notices.accept("dilation: could not ask for a reconnect: " + e.getMessage());
+            }
+        }
     }
 
     void sendHints(List<Object> hints) {
@@ -136,6 +160,9 @@ public final class Dilation implements Closeable {
 
     /** The connection in use, or the last one when none is up right now. */
     public synchronized String connection() { return link != null ? link.description : last == null ? null : last.description; }
+
+    /** True while a connection to the peer is up (false between a drop and the next generation). */
+    public synchronized boolean connected() { return link != null; }
 
     public synchronized Via via() { return link != null ? link.via : last == null ? null : last.via; }
 

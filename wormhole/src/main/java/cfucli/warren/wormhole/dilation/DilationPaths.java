@@ -10,7 +10,7 @@ import cfucli.warren.p2p.*;
 public final class DilationPaths {
     HostPort relay;
     boolean direct = true;
-    Duration relayDelay = Duration.ofSeconds(2), quicDelay = Duration.ZERO, quicRelayDelay;
+    Duration relayDelay = Duration.ofSeconds(2), quicDelay = Duration.ZERO, quicRelayDelay, retry;
     List<HostPort> stun = List.of(), tcpStun = List.of();
     List<URI> wsRelays = List.of();
     UdpSockets udpSockets = UdpSockets.SYSTEM;
@@ -54,6 +54,13 @@ public final class DilationPaths {
     /** Ask the router (PCP, NAT-PMP, UPnP) to open our listener ports; mappings are removed when the dilation closes. */
     public DilationPaths portMapping(boolean on) {
         mapper = on ? new PortMapper() : null;
+        return this;
+    }
+
+    /** A generation that has not connected after this long is replaced by a fresh one (new addresses, new
+     *  punching), for connections meant to outlive network changes. Off by default. */
+    public DilationPaths retryEvery(Duration every) {
+        retry = every;
         return this;
     }
 

@@ -45,6 +45,22 @@ class SharedKeyDilationTest {
     }
 
     @Test
+    void aGenerationWithNoPathIsRetried() throws Exception {
+        var boxes = MemoryPostbox.pair();
+        var key = new SecureRandom().generateSeed(32);
+        try (var a = new Dilation(channel(boxes[0], key), null, false, Duration.ofSeconds(2), null);
+             var b = new Dilation(channel(boxes[1], key), null, false, Duration.ofSeconds(2), null)) {
+            a.paths().retryEvery(Duration.ofMillis(300));
+            b.paths().retryEvery(Duration.ofMillis(300));
+            a.start();
+            b.start();
+            Thread.sleep(2500);
+            assertFalse(a.connected() || b.connected());
+            assertTrue(Math.min(a.generations(), b.generations()) >= 3, "generations: " + a.generations() + ", " + b.generations());
+        }
+    }
+
+    @Test
     void differentKeysNeverAgree() throws Exception {
         var boxes = MemoryPostbox.pair();
         var a = channel(boxes[0], new SecureRandom().generateSeed(32));
