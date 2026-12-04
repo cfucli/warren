@@ -153,6 +153,8 @@ Across the internet, this machine (home broadband, NAT with endpoint-independent
 - From here to Colab, punched QUIC beat the relay (5 MiB in 12 s against 22 s). From Colab to here it was far slower than TCP through the relay (20 MiB in 186 s against 16 s): no packet was lost, but the round trip grew from 300 ms to over a second, so UDP on that path is throttled to about 1 Mbit/s while TCP is not.
 - Kwik itself moves 7 to 8 MiB/s on loopback here (dilation over TCP: about 38 MiB/s), which is why direct TCP is preferred when both work.
 
+A laptop on a mobile hotspot (the carrier's NAT symmetric) against this machine (home router, endpoint-independent mapping but address-and-port filtering): plain punching failed in two runs; with birthday punching, QUIC connected in 4 of 4 tests in 3 to 6 s, and with every method on it either won before the relay or replaced it in the middle of the transfer. TCP punching and direct TCP did not connect there; the relay always did.
+
 WebSocket relay (local, relay-v2): 1 GiB with every WebSocket cut twice, each cut rebuilt within 0.6 s (33 ms once relays are dialled at once when nothing else is possible), SHA-256 equal.
 
 ## Licence
