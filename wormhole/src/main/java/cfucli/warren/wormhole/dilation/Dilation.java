@@ -14,7 +14,6 @@ import static cfucli.warren.wormhole.json.Json.*;
  * control path for as long as this lives.
  */
 public final class Dilation implements Closeable {
-    static final long PING_EVERY = 30_000;
 
     final Channel channel;
     final byte[] key;

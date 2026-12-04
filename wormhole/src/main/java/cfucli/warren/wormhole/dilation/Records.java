@@ -45,8 +45,8 @@ final class Records {
     static void keepAlive(Dilation d, Link l) {
         try {
             while (d.link == l && !l.closed) {
-                Thread.sleep(Dilation.PING_EVERY);
-                if (System.currentTimeMillis() - l.lastHeard > 2 * Dilation.PING_EVERY) {
+                Thread.sleep(d.paths.pingEvery);
+                if (System.currentTimeMillis() - l.lastHeard > d.paths.deadAfter.toMillis()) {
                     l.close();
                     Control.lost(d, l);
                     return;

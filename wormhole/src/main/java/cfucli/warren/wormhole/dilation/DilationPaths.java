@@ -11,6 +11,7 @@ public final class DilationPaths {
     HostPort relay;
     boolean direct = true;
     Duration relayDelay = Duration.ofSeconds(2), quicDelay = Duration.ZERO, quicRelayDelay, retry;
+    Duration pingEvery = Duration.ofSeconds(30), deadAfter = Duration.ofSeconds(60);
     List<HostPort> stun = List.of(), tcpStun = List.of();
     List<URI> wsRelays = List.of();
     UdpSockets udpSockets = UdpSockets.SYSTEM;
@@ -61,6 +62,15 @@ public final class DilationPaths {
      *  punching), for connections meant to outlive network changes. Off by default. */
     public DilationPaths retryEvery(Duration every) {
         retry = every;
+        return this;
+    }
+
+    /** How often the Leader pings, and how long a connection may stay silent (nothing received at all, data
+     *  included) before it is given up and a new generation starts. A path that dies without a reset (a network
+     *  switched off, a laptop moved to another Wi-Fi) is noticed only after {@code deadAfter}. Default 30 s and 60 s. */
+    public DilationPaths keepAlive(Duration every, Duration deadAfter) {
+        pingEvery = every;
+        this.deadAfter = deadAfter;
         return this;
     }
 
