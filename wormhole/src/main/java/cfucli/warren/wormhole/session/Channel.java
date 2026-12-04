@@ -8,14 +8,14 @@ import cfucli.warren.wormhole.json.Json;
 import static cfucli.warren.wormhole.json.Json.*;
 
 /**
- * The encrypted channel through the mailbox: PAKE, version exchange, then numbered app phases and
- * {@code dilate-N} phases, each delivered in order by one reader thread.
+ * The encrypted channel through a {@link Postbox}: PAKE (or a key both ends already share), version exchange, then
+ * numbered app phases and {@code dilate-N} phases, each delivered in order by one reader thread.
  */
 public final class Channel {
     static final HexFormat HEX = HexFormat.of();
     static final Map<String, Object> FAILED = Map.of();
 
-    final Mailbox mailbox;
+    final Postbox mailbox;
     final String appId;
     final Map<String, Object> ourVersions;
     final Set<String> seenPhases = ConcurrentHashMap.newKeySet();
@@ -27,7 +27,7 @@ public final class Channel {
     volatile Exception failure;
     long nextOut, nextDilateOut;
 
-    public Channel(Mailbox mailbox, String appId, Map<String, Object> ourVersions) {
+    public Channel(Postbox mailbox, String appId, Map<String, Object> ourVersions) {
         this.mailbox = mailbox;
         this.appId = appId;
         this.ourVersions = ourVersions;
@@ -54,6 +54,20 @@ public final class Channel {
             }
             seenPhases.add("pake");
         }
+        begin(early);
+    }
+
+    /**
+     * Skips PAKE: both ends already hold {@code sharedKey} (at least 32 secret bytes agreed over their own
+     * authenticated path). Official clients always run PAKE, so this is for warren ends only.
+     */
+    public void useSharedKey(byte[] sharedKey) throws WormholeException {
+        if (sharedKey.length < 32) throw new IllegalArgumentException("a shared key needs at least 32 bytes");
+        key = sharedKey.clone();
+        begin(List.of());
+    }
+
+    void begin(List<Map<String, Object>> early) throws WormholeException {
         sendEncrypted("version", ourVersions);
         for (var m : early) stash(m);
         Thread.ofVirtual().name("wormhole mailbox reader").start(this::pump);
@@ -92,7 +106,7 @@ public final class Channel {
     }
 
     synchronized void sendEncrypted(String phase, Map<String, Object> message) throws WormholeException {
-        var box = new SecretBox(phaseKey(mailbox.side, phase));
+        var box = new SecretBox(phaseKey(mailbox.side(), phase));
         mailbox.add(phase, box.sealWithRandomNonce(Hkdf.utf8(Json.write(message))));
     }
 

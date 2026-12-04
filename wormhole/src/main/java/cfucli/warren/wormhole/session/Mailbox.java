@@ -11,7 +11,7 @@ import static cfucli.warren.wormhole.json.Json.*;
  * Our side of the mailbox server: bind, allocate, claim, open, add. Once a mailbox is open, a dropped
  * connection is re-established (same side, claim and open again, unconfirmed messages sent again).
  */
-public final class Mailbox implements AutoCloseable {
+public final class Mailbox implements Postbox, AutoCloseable {
     static final Map<String, Object> CLOSED = Map.of("type", "-closed");
     static final Duration REPLY_TIMEOUT = Duration.ofSeconds(30);
 
@@ -126,6 +126,7 @@ public final class Mailbox implements AutoCloseable {
     }
 
     /** Sends a message; if the connection is down it waits in {@code unconfirmed} and goes out on reconnect. */
+    @Override
     public synchronized void add(String phase, byte[] body) throws WormholeException {
         var hex = HexFormat.of().formatHex(body);
         unconfirmed.put(phase, hex);
@@ -138,6 +139,7 @@ public final class Mailbox implements AutoCloseable {
     }
 
     /** Next message from the peer (our own echoes are dropped); blocks until one arrives. */
+    @Override
     public Map<String, Object> next() throws WormholeException, InterruptedException {
         var m = messages.take();
         if (m == CLOSED) { messages.add(CLOSED); throw new WormholeException(failure); }
@@ -177,4 +179,7 @@ public final class Mailbox implements AutoCloseable {
     }
 
     public String motd() { return motd; }
+
+    @Override
+    public String side() { return side; }
 }
