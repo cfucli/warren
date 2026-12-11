@@ -40,7 +40,9 @@ public final class QuicServer implements Closeable {
             var server = ServerConnector.builder().withSocket(view).withKeyStore(keyStore(), SelfSigned.ALIAS, SelfSigned.PASSWORD)
                 .withConfiguration(config()).withLogger(new NullLogger()).build();
             pending.add(server);
-            server.registerApplicationProtocol(alpn, (protocol, c) -> new StreamTaker(s -> {
+            server.registerApplicationProtocol(alpn, (protocol, c) -> {
+                if (Cc.enabled()) Cc.install(c);
+                return new StreamTaker(s -> {
                 if (!pending.remove(server)) { c.close(); return; }
                 port.retain();
                 accepted.accept(new Pipe(s.getInputStream(), s.getOutputStream(), () -> {
@@ -49,7 +51,8 @@ public final class QuicServer implements Closeable {
                     server.close();
                     port.release();
                 }, via.apply(remote)));
-            }));
+                });
+            });
             server.start();
             view.deliver(first, 0, first.length, remote);
         } catch (Exception e) {

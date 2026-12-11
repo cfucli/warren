@@ -27,6 +27,7 @@ public final class QuicDial {
             .maxIdleTimeout(Duration.ofSeconds(60))
             .defaultStreamReceiveBufferSize(QuicServer.STREAM_BUFFER)
             .build();
+        if (Cc.enabled()) Cc.install(c);
         try {
             c.connect();
             c.keepAlive(15);
