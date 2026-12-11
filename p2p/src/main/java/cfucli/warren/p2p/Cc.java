@@ -124,12 +124,20 @@ final class Cc extends AbstractCongestionController {
             set(sender, "congestionController", fresh);
             set(recovery, "congestionController", fresh);
             for (var detector : (Object[]) field(recovery, "lossDetectors")) set(detector, "congestionController", fresh);
+            if (failForTest) throw new IllegalStateException("forced failure");
+            if (installedLogged.compareAndSet(false, true)) LOG.log(System.Logger.Level.INFO, "quic: loss-tolerant congestion controller installed");
             return true;
         } catch (ReflectiveOperationException | RuntimeException e) {
-            if (QuicDial.DEBUG) System.err.println("quic congestion controller not installed: " + e);
+            if (fallbackLogged.compareAndSet(false, true)) LOG.log(System.Logger.Level.WARNING, "quic: loss-tolerant congestion controller not installed, using Kwik's own (slower on lossy paths): " + e);
             return false;
         }
     }
+
+    private static final System.Logger LOG = System.getLogger("cfucli.warren.quic");
+    static final AtomicBoolean installedLogged = new AtomicBoolean();
+    static final AtomicBoolean fallbackLogged = new AtomicBoolean();
+    /** Test hook: makes install fail after the swap, to exercise the fallback. */
+    static volatile boolean failForTest;
 
     static Object invoke(Object o, String name) throws ReflectiveOperationException {
         for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass()) {

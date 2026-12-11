@@ -8,6 +8,31 @@ import static org.junit.jupiter.api.Assertions.*;
 class QuicLoopbackTest {
     static final String ALPN = "warren-test";
 
+    /** Installing the controller fails (internals differ): logged once, and the connection still carries data. */
+    @Test
+    void fallbackIsLoggedAndConnectionWorks() throws Exception {
+        assertFalse(Cc.install(new Object()));
+        assertTrue(Cc.fallbackLogged.get(), "fallback must be logged");
+        Cc.failForTest = true;
+        try (var serverPort = UdpPort.open(); var clientPort = UdpPort.open()) {
+            var accepted = new CompletableFuture<Pipe>();
+            var server = new QuicServer(serverPort, ALPN, r -> Via.direct(Transport.QUIC, r, true), accepted::complete);
+            var target = new InetSocketAddress(InetAddress.getLoopbackAddress(), serverPort.port());
+            try (var client = QuicDial.connect(clientPort, target, ALPN, Via.direct(Transport.QUIC, target, false), Duration.ofSeconds(5))) {
+                var data = new byte[1 << 20];
+                new Random(3).nextBytes(data);
+                client.out().write(data);
+                client.out().flush();
+                var pipe = accepted.get(5, TimeUnit.SECONDS);
+                assertArrayEquals(data, pipe.in().readNBytes(data.length));
+                pipe.close();
+            }
+            server.close();
+        } finally {
+            Cc.failForTest = false;
+        }
+    }
+
     @Test
     void certificateIsUsable() throws Exception {
         var ks = SelfSigned.keyStore();
